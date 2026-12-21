@@ -1,0 +1,74 @@
+@startuml seq-senkron
+' Otomatik üretildi: docs/report/mermaid_seq.py ← docs/diagrams/seq-senkron.md
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam maxMessageSize 150
+skinparam dpi 200
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #334155
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #334155
+  ParticipantBackgroundColor #F1F5F9
+  ActorBorderColor #334155
+  ActorBackgroundColor #F1F5F9
+  GroupBorderColor #64748B
+  GroupBackgroundColor #E2E8F0
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide footbox
+
+autonumber
+participant "SyncWorkerService\n(saha, 15 sn)" as W
+participant "SyncWorker" as SW
+participant "sync.cursors\n(saha)" as CUR
+participant "ISyncSource\n(ör. MissionEventsSyncStream)" as SRC
+participant "missions.events\n(saha)" as DBF
+participant "HttpSyncTransport" as TR
+participant "SyncController\n(bulut, MODE=cloud)" as API
+participant "ISyncSink\n(aynı sınıf, bulutta)" as SNK
+participant "missions.events +\nmissions.missions (bulut)" as DBC
+participant "SignalR → bulut paneli" as PN
+W -> SW : RunOnceAsync()
+SW -> CUR : imleçler (akış → last_seq)
+loop her akış: vehicles, telemetry, mission-events, alarm-events, rules
+SW -> SRC : ReadAsync(afterSeq, max=1000, settle=3 sn)
+SRC -> DBF : global_seq > afterSeq, kararlılık penceresinde kes
+DBF --> SRC : olaylar (sürüm, event_id, recorded_at)
+alt gönderilecek kayıt yok
+SRC --> SW : boş toplu → sonraki akış
+else kayıt var
+SRC --> SW : SyncBatch(from, to, items)
+SW -> TR : SendAsync(batch)
+TR -> API : POST /api/sync/batches {instanceId, stream, fromSeq, toSeq, items}\nX-Api-Key
+API -> API : anahtar (401) · mod (409) · biçim, akış, ≤ 5.000 (400)
+API -> SNK : ApplyAsync(batch)
+SNK -> DBC : AppendRawAsync: ON CONFLICT (event_id) DO NOTHING\n+ projeksiyon aynı işlemde
+DBC --> SNK : eklenen sayısı
+SNK --> API : {accepted, duplicates}
+API -> API : sync.inbound (akış × saha örneği)
+API ->> PN : SyncBatchApplied → ilgili sorgular tazelenir
+API --> TR : 200 {accepted, duplicates}
+TR --> SW : SyncResult
+SW -> CUR : last_seq = toSeq, last_error = NULL
+note over SW : Toplu doluysa aynı akıştan devam (boşaltma)
+end
+end
+SW --> W : tur başarılı → 15 sn bekle
+group #FEF2F2 Kesinti
+note over W, API : Bulut kapalı (docker stop control-plane-cloud)
+W -> SW : RunOnceAsync()
+SW -> TR : SendAsync(batch)
+TR ->x API : Connection refused
+TR --> SW : SyncTransportException
+SW -> CUR : last_error (imleç yerinde)
+SW --> W : tur durdu → 1, 2, 4, 8, 16, 30, 30 … sn bekle
+note over W : Saha işini sürdürür — panel rozeti\nSenkron hatası · N bekliyor
+end
+@enduml

@@ -1,0 +1,238 @@
+' Tasarım desenleri için sınıf diyagramı parçaları (rapor bölüm 3). Her @startuml ayrı bir çıktı üretir.
+' Tam diyagramlar: cd1-domain (alan modeli), cd2-agent (ajan), cd3-mission-state (State).
+' Çıktı: java -jar plantuml.jar -tsvg -tpng docs/diagrams/desen-parcalari.puml
+
+@startuml desen-strategy-factory
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+title Strategy + Factory (ajan, adaptörler)
+class Sampler <<Context>> {
+  + source : TelemetrySource
+  + tick() : TelemetrySample
+}
+interface TelemetrySource <<Strategy>> {
+  + {abstract} start() : None
+  + {abstract} stop() : None
+  + {abstract} read_sample() : TelemetrySample
+}
+class SimAdapter <<ConcreteStrategy>>
+class ReplayAdapter <<ConcreteStrategy>>
+class AdapterRegistry <<Factory>> {
+  + {static} names() : list[str]
+  + {static} create(name : str, settings : AgentSettings) : TelemetrySource
+}
+Sampler "1" --> "1" TelemetrySource
+TelemetrySource <|.. SimAdapter
+TelemetrySource <|.. ReplayAdapter
+AdapterRegistry ..> SimAdapter : <<create>>
+AdapterRegistry ..> ReplayAdapter : <<create>>
+note right of AdapterRegistry
+  _FACTORIES = {"sim": SimAdapter.from_settings,
+                "replay": ReplayAdapter.from_settings}
+  Yeni araç türü = yeni sınıf + bir satır (OCP)
+end note
+@enduml
+
+@startuml desen-command
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+title Command (ajan, komutlar)
+class CommandExecutor <<Invoker>> {
+  + handle(env : CommandEnvelope) : CommandAck
+}
+class CommandFactory <<Factory>> {
+  + {static} from_envelope(envelope : CommandEnvelope) : Command
+}
+abstract class Command <<Command>> {
+  + {static} type : str
+  + {static} requires : type
+  + envelope : CommandEnvelope
+  + validate(args : dict) : None
+  + {abstract} execute(vehicle : object) : str | None
+}
+abstract class MissionCommand {
+  + execute(vehicle : object) : str | None
+  # {abstract} run(vehicle : MissionExecutor) : None
+}
+class SafeActionCommand {
+  + {static} action : SafeAction
+  + execute(vehicle : object) : str | None
+}
+class MissionStartCommand {
+  # run(vehicle : MissionExecutor) : None
+}
+class VehicleSurfaceCommand {
+  + {static} action = SURFACE
+}
+interface MissionExecutor <<Receiver>>
+interface SafeActionExecutor <<Receiver>>
+CommandExecutor ..> CommandFactory : from_envelope
+CommandExecutor --> "0..*" Command : yürütür >
+CommandFactory ..> Command : <<create>>
+Command <|-- MissionCommand
+Command <|-- SafeActionCommand
+MissionCommand <|-- MissionStartCommand
+SafeActionCommand <|-- VehicleSurfaceCommand
+MissionCommand ..> MissionExecutor
+SafeActionCommand ..> SafeActionExecutor
+note bottom of CommandExecutor
+  Sıra: tekrar (cmdId daha önce işlendi mi)
+  → süre (expiresAt) → tür/argüman
+  → yetenek (isinstance(vehicle, requires))
+  → execute(); onay outbox'a (ADR-10)
+end note
+@enduml
+
+@startuml desen-observer
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+title Observer (kontrol düzlemi, olay yolu)
+interface IEventBus <<Subject>> {
+  + PublishAsync<T>(event : T, ct : CancellationToken) : Task
+}
+interface "IEventHandler<T>" as IEventHandler <<Observer>> {
+  + HandleAsync(event : T, ct : CancellationToken) : Task
+}
+class InProcessEventBus {
+  + PublishAsync<T>(event : T, ct : CancellationToken) : Task
+}
+class VehicleStateService <<yayınlayan (Fleet)>>
+class LiveEventForwarder <<gözlemci (Host)>> {
+  + HandleAsync(e : VehiclePresenceChanged, ct) : Task
+  + HandleAsync(e : MissionStateChanged, ct) : Task
+  + HandleAsync(e : AlarmRaised, ct) : Task
+  + HandleAsync(e : SyncBatchApplied, ct) : Task
+}
+interface ILivePush {
+  + ToFleetAsync(name : string, payload : object, ct) : Task
+  + ToVehicleAsync(vehicleId : string, name : string, payload : object, ct) : Task
+}
+IEventBus <|.. InProcessEventBus
+IEventHandler <|.. LiveEventForwarder
+InProcessEventBus ..> IEventHandler : DI'dan bulur,\nher birini çağırır
+VehicleStateService --> IEventBus : PublishAsync(VehiclePresenceChanged)
+LiveEventForwarder --> ILivePush
+note bottom of VehicleStateService
+  Yayınlayan dinleyeni tanımaz:
+  yeni dinleyici = yeni IEventHandler kaydı.
+  Bir işleyicinin hatası günlüğe yazılır,
+  yayınlayanı durdurmaz (TD-03).
+end note
+@enduml
+
+@startuml desen-adapter
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+hide empty members
+title Adapter (kontrol düzlemi, üçüncü taraf kütüphaneler)
+package "SharedKernel (Target)" {
+  interface IMqttPublisher {
+    + PublishAsync(topic : string, payload : ReadOnlyMemory<byte>, retain : bool, ct) : Task
+  }
+  interface ILivePush {
+    + ToFleetAsync(name : string, payload : object, ct) : Task
+    + ToVehicleAsync(vehicleId : string, name : string, payload : object, ct) : Task
+  }
+}
+package "Host (Adapter)" {
+  class MqttPublisher {
+    + PublishAsync(topic : string, payload : ReadOnlyMemory<byte>, retain : bool, ct) : Task
+  }
+  class SignalRLivePush {
+    + ToFleetAsync(name : string, payload : object, ct) : Task
+    + ToVehicleAsync(vehicleId : string, name : string, payload : object, ct) : Task
+  }
+}
+package "Kütüphaneler (Adaptee)" {
+  interface IMqttClient <<MQTTnet>>
+  interface "IHubContext<FleetHub>" as IHubContext <<SignalR>>
+}
+IMqttPublisher <|.. MqttPublisher
+ILivePush <|.. SignalRLivePush
+MqttPublisher --> "1" IMqttClient
+SignalRLivePush --> "1" IHubContext
+@enduml
+
+@startuml desen-repository-facade
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam package {
+  BorderColor #94A3B8
+}
+hide empty members
+title Repository + Facade (Missions modülü → Fleet modülü)
+package "Contracts (Facade arayüzleri)" {
+  interface ICommandDispatcher {
+    + SendAsync(vehicleId : string, type : string, args : object, ttl : TimeSpan, actor : string, ct) : Task<Guid>
+  }
+  interface IVehicleDirectory {
+    + FindAsync(vehicleId : string, ct) : Task<VehicleInfo?>
+    + ListAsync(ct) : Task<IReadOnlyList<VehicleInfo>>
+  }
+}
+package "Modules.Missions" {
+  class MissionService <<Application>>
+  interface IMissionRepository <<Repository>> {
+    + LoadAsync(missionId : Guid, ct) : Task<Mission?>
+    + SaveAsync(mission : Mission, metadata : EventMetadata, ct) : Task
+  }
+  class EventSourcedMissionRepository <<Infrastructure>>
+  class Mission <<aggregate>>
+}
+package "Modules.Fleet (iç yapı gizli)" {
+  class CommandDispatcher <<Application>>
+  class FleetQueries <<Application>>
+}
+MissionService --> IMissionRepository
+MissionService --> ICommandDispatcher
+MissionService --> IVehicleDirectory
+IMissionRepository <|.. EventSourcedMissionRepository
+IMissionRepository ..> Mission : yükler / kaydeder
+ICommandDispatcher <|.. CommandDispatcher
+IVehicleDirectory <|.. FleetQueries
+@enduml

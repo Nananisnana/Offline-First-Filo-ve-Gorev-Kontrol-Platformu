@@ -1,0 +1,62 @@
+@startuml seq-kesinti
+' Otomatik üretildi: docs/report/mermaid_seq.py ← docs/diagrams/seq-kesinti.md
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam maxMessageSize 150
+skinparam dpi 200
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #334155
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #334155
+  ParticipantBackgroundColor #F1F5F9
+  ActorBorderColor #334155
+  ActorBackgroundColor #F1F5F9
+  GroupBorderColor #64748B
+  GroupBackgroundColor #E2E8F0
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide footbox
+
+autonumber
+participant "Sampler" as SM
+participant "Outbox (SQLite)" as OB
+participant "Uplink + Drainer" as UP
+participant "Mosquitto" as BR
+participant "Fleet modülü" as FL
+participant "LiveEventForwarder → SignalR" as LV
+participant "Panel" as PN
+note over UP, BR : docker network disconnect fleet-net agent-sim-01
+UP ->x BR : PINGREQ / PUBLISH yanıtsız
+loop kesinti boyunca
+SM -> OB : add_sample() (ağdan bağımsız, diske)
+end
+note over UP : keepalive aşımı → oturum biter,\nyoldaki satırlar onaysız kalır
+BR -> BR : 1,5 × keepalive (7,5 sn) sessizlik → istemci düştü
+BR -> FL : LWT: fleet/veh-01/state {online:false, reason:"lwt"} (retained)
+FL -> FL : Vehicle.ApplyState → offline
+FL -> LV : VehiclePresenceChanged(online=false)
+LV --> PN : fleet grubuna → rozet "çevrimdışı", grafikte gri bant açılır
+loop üstel bekleme 1→2→4…→60 sn
+UP ->x BR : CONNECT (ad çözülemiyor)
+end
+note over UP, BR : docker network connect fleet-net agent-sim-01
+UP -> BR : CONNECT clean_start=false, LWT
+UP -> BR : state {online:true, pendingOutbox:N} (retained)
+BR -> FL : state → online
+FL -> LV : VehiclePresenceChanged(online=true)
+LV --> PN : rozet "çevrimiçi", bant kapanır
+par en çok 4 onaysız mesaj
+UP -> BR : events (varsa, önce)
+UP -> BR : telemetry ×200 (birikmiş, eski zaman damgalı)
+end
+BR --> UP : PUBACK'ler → mark_acked
+note over UP : bekleyen ≤ 5 → outbox_drained (süre, satır)\n+ state {pendingOutbox:0}
+note over PN : pencere 10 sn'de bir yeniden çekilir:\nbandın içi eski zaman damgalı verilerle dolar
+@enduml

@@ -1,0 +1,79 @@
+@startuml seq-komut
+' Otomatik üretildi: docs/report/mermaid_seq.py ← docs/diagrams/seq-komut.md
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam maxMessageSize 150
+skinparam dpi 200
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #334155
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #334155
+  ParticipantBackgroundColor #F1F5F9
+  ActorBorderColor #334155
+  ActorBackgroundColor #F1F5F9
+  GroupBorderColor #64748B
+  GroupBackgroundColor #E2E8F0
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide footbox
+
+autonumber
+actor "Operatör (panel)" as OP
+participant "VehicleCommandsController\n/ MissionsController" as API
+participant "CommandDispatcher" as DS
+participant "fleet.commands +\nidentity.audit_entries" as DB
+participant "Mosquitto\n(kalıcı oturum, QoS 1)" as BR
+participant "Uplink (ajan)" as UP
+participant "CommandExecutor" as EX
+participant "Outbox\n(processed_commands)" as OB
+participant "SimAdapter\n(MissionExecutor / SafeActionExecutor)" as VH
+participant "CommandAckService" as AK
+participant "SignalR → panel" as PN
+OP -> API : POST /api/vehicles/veh-01/commands {type, ttlSeconds}
+API -> DS : SendAsync(vehicle, type, args, ttl)
+DS -> DS : tür listede mi, 1 sn ≤ ttl ≤ 1 sa, araç var mı
+DS -> DB : INSERT status=pending, expires_at = now + ttl
+DS -> DB : audit "command.send"
+DS -> BR : PUBLISH fleet/veh-01/cmd {cmdId, type, issuedAt, expiresAt, args}
+DS -> DB : status=sent
+API --> OP : 202 {cmdId}
+alt araç çevrimdışı
+note over BR : Mesaj aracın kalıcı oturumunda bekler\n(clean_start=false, oturum süresi 7 gün)
+end
+BR -> UP : cmd (bağlantı varsa hemen, yoksa bağlanınca)
+UP -> EX : handle(envelope)
+EX -> OB : processed_command(cmdId)?
+alt aynı cmdId daha önce işlendi (yeniden teslim)
+EX -> OB : ack duplicate (detail = önceki sonuç)
+else now > expiresAt
+EX -> OB : ack expired "late_by_Xs" (yürütülmez)
+else bilinmeyen tür / geçersiz argüman
+EX -> OB : ack rejected "unknown_type" | "invalid_args: …"
+else adaptör gereken arayüzü gerçeklemiyor (isinstance)
+EX -> OB : ack rejected "unsupported"
+else
+EX -> OB : record accepted (processed_commands + outbox, tek işlem)
+EX -> VH : command.execute(vehicle)
+alt başarılı
+EX -> OB : record executed (detail)
+else MissionError / CommandFailedError
+EX -> OB : record failed (detail)
+end
+end
+note over OB, UP : Onaylar outbox'tan önce olaylarla birlikte boşaltılır (ADR-05)
+UP -> BR : PUBLISH fleet/veh-01/cmd-ack {cmdId, vehicleId, status, at, detail}
+BR -> AK : cmd-ack (konu aracı = gövde aracı denetimi)
+AK -> DB : VehicleCommand.ApplyAck: durum yalnız ileri gider
+AK -> PN : CommandAcknowledged → vehicle:veh-01 grubu
+par her 5 sn (CommandExpiryService)
+DS -> DB : süresi dolan pending/sent → expired "no_ack_before_expiry"
+DS -> BR : 3 sn'den eski pending (broker'a ulaşılamamış) → yeniden PUBLISH
+end
+@enduml
