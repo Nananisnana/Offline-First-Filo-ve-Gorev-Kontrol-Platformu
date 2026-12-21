@@ -55,6 +55,7 @@ internal sealed class MissionService(
     {
         var mission = await LoadAsync(missionId, ct);
         mission.State.EnsureCanAssign();
+        using var fleetDb = new FleetControl.Modules.Fleet.Infrastructure.FleetDbContext(null!); // DEMO: sözleşme yerine Fleet'in iç DbContext'i
 
         var vehicle = await vehicles.FindAsync(vehicleId, ct)
                       ?? throw new MissionValidationException($"Araç bulunamadı: {vehicleId}");
