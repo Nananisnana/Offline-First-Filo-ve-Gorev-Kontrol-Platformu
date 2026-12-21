@@ -1,0 +1,143 @@
+"use client";
+
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import RequireSession from "@/components/RequireSession";
+import { apiGet } from "@/lib/api";
+import type { AuditEntry } from "@/lib/types";
+
+const PAGE = 100;
+
+const ACTIONS = [
+  "",
+  "auth.login",
+  "auth.login_failed",
+  "access.denied",
+  "sync.rejected",
+  "rule.create",
+  "rule.update",
+  "rule.delete",
+  "alarm.ack",
+  "mission.create",
+  "mission.assign",
+  "mission.start",
+  "mission.pause",
+  "mission.resume",
+  "mission.abort",
+  "command.send",
+];
+
+/** Denetim kaydı (FR-15): yalnız yönetici. Kayıtlar yalnız eklenir; sayfa "daha eski" ile geriye gider. */
+function AuditLog() {
+  const [action, setAction] = useState("");
+  const [actor, setActor] = useState("");
+  const log = useInfiniteQuery({
+    queryKey: ["audit", action, actor],
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams({ limit: String(PAGE) });
+      if (action) q.set("action", action);
+      if (actor.trim()) q.set("actor", actor.trim());
+      if (pageParam !== null) q.set("before", String(pageParam));
+      return apiGet<AuditEntry[]>(`/api/audit?${q}`);
+    },
+    getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1].id : undefined),
+  });
+  const rows = log.data?.pages.flat() ?? [];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
+        <label>
+          Eylem{" "}
+          <select
+            className="ml-1 rounded border border-slate-300 bg-white px-2 py-1"
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+          >
+            {ACTIONS.map((a) => (
+              <option key={a} value={a}>
+                {a || "Tümü"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Kim{" "}
+          <input
+            className="ml-1 rounded border border-slate-300 px-2 py-1"
+            value={actor}
+            onChange={(e) => setActor(e.target.value)}
+            placeholder="ör. viewer@fleet.local"
+          />
+        </label>
+      </div>
+      {log.error && <p className="text-rose-700">{log.error.message}</p>}
+      <table className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+        <thead className="bg-slate-50 text-left text-slate-500">
+          <tr>
+            <th className="px-3 py-2">#</th>
+            <th className="px-3 py-2">Zaman</th>
+            <th className="px-3 py-2">Kim</th>
+            <th className="px-3 py-2">Eylem</th>
+            <th className="px-3 py-2">Hedef</th>
+            <th className="px-3 py-2">Ayrıntı</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((e) => (
+            <tr key={e.id} className="border-t border-slate-100 align-top">
+              <td className="px-3 py-2 font-mono text-xs text-slate-400">{e.id}</td>
+              <td className="px-3 py-2 font-mono text-xs">{new Date(e.at).toLocaleString("tr-TR")}</td>
+              <td className="px-3 py-2 text-xs">{e.actor}</td>
+              <td
+                className={`px-3 py-2 font-mono text-xs ${
+                  e.action === "access.denied" || e.action.endsWith("failed") || e.action.endsWith("rejected")
+                    ? "text-rose-700"
+                    : ""
+                }`}
+              >
+                {e.action}
+              </td>
+              <td className="px-3 py-2 font-mono text-xs">{e.target}</td>
+              <td
+                className="max-w-md truncate px-3 py-2 font-mono text-xs text-slate-500"
+                title={JSON.stringify(e.payload)}
+              >
+                {e.payload == null ? "—" : JSON.stringify(e.payload)}
+              </td>
+            </tr>
+          ))}
+          {log.isSuccess && rows.length === 0 && (
+            <tr>
+              <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+                Kayıt yok.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {log.hasNextPage && (
+        <button
+          type="button"
+          disabled={log.isFetchingNextPage}
+          onClick={() => void log.fetchNextPage()}
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40"
+        >
+          Daha eski
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function AuditPage() {
+  return (
+    <main className="mx-auto max-w-6xl p-6">
+      <h1 className="mb-4 text-2xl font-semibold">Denetim kaydı</h1>
+      <RequireSession roles={["admin"]}>
+        <AuditLog />
+      </RequireSession>
+    </main>
+  );
+}

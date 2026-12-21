@@ -1,3 +1,7 @@
+using System.Net.Http.Headers;
+using FleetControl.Contracts.Identity;
+using FleetControl.Modules.Identity.Application;
+using FleetControl.Modules.Identity.Domain;
 using FleetControl.SharedKernel.Messaging;
 using FleetControl.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
@@ -11,10 +15,52 @@ namespace FleetControl.Tests.Integration;
 /// Kontrol düzlemini bellek içi test sunucusunda, gerçek PostgreSQL ile ayağa kaldırır.
 /// MQTT kapalıdır; gelen MQTT mesajları modüllerin işleyicilerine doğrudan verilir, giden yayınlar
 /// <see cref="Mqtt"/>'de toplanır.
+/// <see cref="WebApplicationFactory{TEntryPoint}.CreateClient()"/> varsayılan olarak operatör jetonu taşır (değişiklik
+/// uçlarını sınayan eski testler için); rol testleri <see cref="CreateClientAs"/> ve <see cref="CreateAnonymousClient"/> kullanır.
 /// </summary>
 public sealed class FleetApiFactory(string connectionString, string mode = "field") : WebApplicationFactory<Program>
 {
+    public const string JwtSecret = "test-secret-that-is-at-least-32-characters";
+    public const string AdminPassword = "admin-test-pw";
+    public const string OperatorPassword = "operator-test-pw";
+    public const string ViewerPassword = "viewer-test-pw";
+    public const string SyncKey = "sync-test-key";
+
     internal RecordingMqttPublisher Mqtt { get; } = new();
+
+    private string? _clientRole = Roles.Operator;
+
+    /// <summary>Verilen rolde, giriş yapmış gibi jeton taşıyan istemci (jeton doğrudan üretilir).</summary>
+    public HttpClient CreateClientAs(string role, string? email = null)
+    {
+        var client = CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(role, email));
+        return client;
+    }
+
+    public HttpClient CreateAnonymousClient()
+    {
+        _clientRole = null;
+        try
+        {
+            return CreateClient();
+        }
+        finally
+        {
+            _clientRole = Roles.Operator;
+        }
+    }
+
+    public string TokenFor(string role, string? email = null) =>
+        Services.GetRequiredService<ITokenIssuer>()
+            .Issue(UserAccount.Create(Guid.NewGuid(), email ?? $"{role}@fleet.local", role)).Token;
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        if (_clientRole is not null)
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(_clientRole));
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -23,6 +69,11 @@ public sealed class FleetApiFactory(string connectionString, string mode = "fiel
         builder.UseSetting("MODE", mode);
         builder.UseSetting("INSTANCE_ID", $"{mode}-test");
         builder.UseSetting("Mqtt:Enabled", "false");
+        builder.UseSetting("Jwt:Secret", JwtSecret);
+        builder.UseSetting("Seed:AdminPassword", AdminPassword);
+        builder.UseSetting("Seed:OperatorPassword", OperatorPassword);
+        builder.UseSetting("Seed:ViewerPassword", ViewerPassword);
+        builder.UseSetting("Sync:ApiKeys", SyncKey);
         builder.ConfigureTestServices(services => services.AddSingleton<IMqttPublisher>(Mqtt));
     }
 

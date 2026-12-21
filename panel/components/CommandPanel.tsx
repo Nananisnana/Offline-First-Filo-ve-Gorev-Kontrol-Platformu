@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiPost } from "@/lib/api";
+import { canChange, useSession } from "@/lib/session";
 import type { CommandStatus, VehicleCommand } from "@/lib/types";
 
 // Bu uçtan yalnız güvenli eylemler ve ping gönderilir; görev komutlarını Missions modülü üretir.
@@ -50,36 +51,42 @@ export default function CommandPanel({ vehicleId }: { vehicleId: string }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["commands", vehicleId] }),
   });
   const ttlValid = Number.isInteger(ttl) && ttl >= 1 && ttl <= 3600;
+  const allowed = canChange(useSession()?.role); // izleyici yalnız geçmişi görür; sunucu da 403 verir
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-2 font-semibold">Komutlar</h2>
-        {ACTIONS.map((a) => (
-          <button
-            key={a.type}
-            type="button"
-            disabled={send.isPending || !ttlValid}
-            onClick={() => send.mutate(a.type)}
-            className={`rounded px-3 py-1.5 font-medium text-white disabled:opacity-40 ${a.style}`}
-          >
-            {a.label}
-          </button>
-        ))}
-        <label className="ml-auto text-slate-600">
-          Geçerlilik (sn){" "}
-          <input
-            type="number"
-            min={1}
-            max={3600}
-            value={ttl}
-            onChange={(e) => setTtl(e.target.valueAsNumber)}
-            className="w-20 rounded border border-slate-300 px-1 py-0.5"
-          />
-        </label>
+        {allowed && (
+          <>
+            {ACTIONS.map((a) => (
+              <button
+                key={a.type}
+                type="button"
+                disabled={send.isPending || !ttlValid}
+                onClick={() => send.mutate(a.type)}
+                className={`rounded px-3 py-1.5 font-medium text-white disabled:opacity-40 ${a.style}`}
+              >
+                {a.label}
+              </button>
+            ))}
+            <label className="ml-auto text-slate-600">
+              Geçerlilik (sn){" "}
+              <input
+                type="number"
+                min={1}
+                max={3600}
+                value={ttl}
+                onChange={(e) => setTtl(e.target.valueAsNumber)}
+                className="w-20 rounded border border-slate-300 px-1 py-0.5"
+              />
+            </label>
+          </>
+        )}
       </div>
       {send.error && <p className="mt-2 text-rose-700">{send.error.message}</p>}
       <p className="mt-1 text-xs text-slate-500">
+        {!allowed && "Komut göndermek için operatör rolü gerekir. "}
         Araç çevrimdışıyken gönderilen komut sunucuda bekler; süresi dolmadan bağlanırsa iletilir, dolduysa araç onu
         yürütmez (expired).
       </p>

@@ -50,7 +50,7 @@ public class CommandApiTests(PostgresFixture pg)
         var envelope = JsonDocument.Parse(published.Payload).RootElement;
         envelope.GetProperty("cmdId").GetGuid().ShouldBe(cmdId);
         envelope.GetProperty("type").GetString().ShouldBe("vehicle.surface");
-        envelope.GetProperty("issuedBy").GetString().ShouldBe("anonymous");
+        envelope.GetProperty("issuedBy").GetString().ShouldBe("operator@fleet.local"); // jetondaki kullanıcı
         (envelope.GetProperty("expiresAt").GetInt64() - envelope.GetProperty("issuedAt").GetInt64()).ShouldBe(30_000);
         Status(await CommandAsync(client, vehicle, cmdId)).ShouldBe("sent");
 

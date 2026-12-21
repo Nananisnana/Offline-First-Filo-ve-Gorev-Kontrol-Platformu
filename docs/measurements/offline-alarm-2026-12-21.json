@@ -1,0 +1,47 @@
+{
+  "vehicle": "veh-01",
+  "scenario": "low_battery.yaml",
+  "rule": "offline-low-battery-080644",
+  "alarm_id": "98efb720-9172-4aa2-9731-9df678f7eada",
+  "times": {
+    "disconnected_at": "2026-12-21T08:06:45.934257+00:00",
+    "vehicle_occurred_at": "2026-12-21T08:07:54.641000+00:00",
+    "reconnected_at": "2026-12-21T08:08:09.837363+00:00",
+    "server_raised_at": "2026-12-21T08:07:54.641000+00:00",
+    "server_received_at": "2026-12-21T08:09:02.015236+00:00"
+  },
+  "durations_s": {
+    "alarm_after_disconnect": 68.7,
+    "offline_after_alarm": 15.2,
+    "raised_to_received": 67.4,
+    "delivery_after_reconnect": 52.4,
+    "wait_for_alarm": 68.8
+  },
+  "alarm": {
+    "alarmId": "98efb720-9172-4aa2-9731-9df678f7eada",
+    "vehicleId": "veh-01",
+    "ruleId": "offline-low-battery-080644",
+    "severity": "warning",
+    "metric": "battery_pct",
+    "op": "<",
+    "value": 19.01,
+    "threshold": 20,
+    "actions": [],
+    "state": "raised",
+    "raisedAt": "2026-12-21T08:07:54.641+00:00",
+    "receivedAt": "2026-12-21T08:09:02.015236+00:00",
+    "acknowledgedBy": null,
+    "acknowledgedAt": null,
+    "clearedAt": null,
+    "clearReason": null
+  },
+  "checks": {
+    "alarm_raised_on_vehicle_while_offline": true,
+    "not_visible_while_offline": true,
+    "raised_at_is_vehicle_time": true,
+    "raised_before_reconnect": true,
+    "received_after_reconnect": true,
+    "delivered_le_90s": true
+  },
+  "passed": true
+}

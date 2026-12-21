@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "case": "mqtt_wrong_topic",
+      "rejected": true,
+      "audited": true,
+      "detail": "veh-02 → fleet/veh-01/telemetry: abone iletiyi almadı; iz: PUBACK Warning: Publish 1 failed: Not authorized."
+    },
+    {
+      "case": "wrong_password",
+      "rejected": true,
+      "audited": true,
+      "detail": "REST 401, denetim auth.login_failed×1; MQTT bağlantısı reddedildi (çıkış 5), broker günlüğünde not authorised"
+    },
+    {
+      "case": "viewer POST /api/missions",
+      "rejected": true,
+      "audited": true,
+      "detail": "403, access.denied×1"
+    },
+    {
+      "case": "viewer POST /api/missions/f6774ab6-381a-4f71-89c6-dfc2cccc70a1/start",
+      "rejected": true,
+      "audited": true,
+      "detail": "403, access.denied×1"
+    },
+    {
+      "case": "viewer POST /api/vehicles/veh-01/commands",
+      "rejected": true,
+      "audited": true,
+      "detail": "403, access.denied×1"
+    },
+    {
+      "case": "viewer POST /api/rules",
+      "rejected": true,
+      "audited": true,
+      "detail": "403, access.denied×1"
+    },
+    {
+      "case": "viewer POST /api/alarms/d26c8be7-35a9-4801-a049-2ad8a01f3f28/ack",
+      "rejected": true,
+      "audited": true,
+      "detail": "403, access.denied×1"
+    },
+    {
+      "case": "sync_without_key",
+      "rejected": true,
+      "audited": true,
+      "detail": "401, sync.rejected×1"
+    }
+  ],
+  "count": 8,
+  "passed": true
+}

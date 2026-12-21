@@ -13,11 +13,7 @@ export type ChartRow = { t: number; seq: number | null } & Partial<
  * REST penceresi ile canlı örnekleri `seq`'e göre birleştirir, pencere dışını atar, sıralar,
  * büyük aralıklara kırılma noktası ekler ve çizim için seyreltir. Saf fonksiyon.
  */
-export function buildSeries(
-  sources: (TelemetryPoint[] | undefined)[],
-  now: number,
-  windowMs = WINDOW_MS,
-): ChartRow[] {
+export function buildSeries(sources: (TelemetryPoint[] | undefined)[], now: number, windowMs = WINDOW_MS): ChartRow[] {
   const bySeq = new Map<number, TelemetryPoint>();
   for (const list of sources) for (const p of list ?? []) bySeq.set(p.seq, p);
   const from = now - windowMs;

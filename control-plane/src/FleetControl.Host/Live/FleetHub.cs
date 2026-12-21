@@ -1,3 +1,5 @@
+using FleetControl.Contracts.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace FleetControl.Host.Live;
@@ -5,8 +7,10 @@ namespace FleetControl.Host.Live;
 /// <summary>
 /// Panelin canlı bağlantı noktası (<c>/hubs/fleet</c>). Her bağlantı <c>fleet</c> grubuna girer;
 /// bir aracı izleyen istemci ayrıca <c>vehicle:{id}</c> grubuna abone olur.
-/// Sunucu → istemci mesaj adları <see cref="LiveMessages"/>'ta; kimlik doğrulama Faz 4'te (JWT) eklenir.
+/// Sunucu → istemci mesaj adları <see cref="LiveMessages"/>'ta. Bağlanmak için geçerli JWT gerekir (en az viewer);
+/// tarayıcı jetonu <c>access_token</c> sorgu parametresiyle yollar.
 /// </summary>
+[Authorize(Policy = Policies.Viewer)]
 public sealed class FleetHub(ILogger<FleetHub> logger) : Hub
 {
     public const string Path = "/hubs/fleet";
@@ -48,4 +52,7 @@ public static class LiveMessages
     public const string VehicleTick = "VehicleTick";
     public const string MissionStateChanged = "MissionStateChanged";
     public const string CommandAcknowledged = "CommandAcknowledged";
+    public const string AlarmRaised = "AlarmRaised";
+    public const string AlarmCleared = "AlarmCleared";
+    public const string AlarmAcknowledged = "AlarmAcknowledged";
 }

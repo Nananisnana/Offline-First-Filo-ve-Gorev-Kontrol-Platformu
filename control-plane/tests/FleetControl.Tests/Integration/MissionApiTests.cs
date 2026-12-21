@@ -138,7 +138,7 @@ public class MissionApiTests(PostgresFixture pg)
         (await client.GetJsonAsync($"/api/missions?vehicleId={vehicle}")).EnumerateArray()
             .ShouldContain(m => m.GetProperty("missionId").GetGuid() == id);
         (await ScalarAsync(pg.ConnectionString,
-            "SELECT count(DISTINCT action) FROM identity.audit_entries WHERE target = $1 AND actor = 'anonymous'",
+            "SELECT count(DISTINCT action) FROM identity.audit_entries WHERE target = $1 AND actor = 'operator@fleet.local'",
             $"mission:{id}")).ShouldBe(3); // create, assign, start
     }
 

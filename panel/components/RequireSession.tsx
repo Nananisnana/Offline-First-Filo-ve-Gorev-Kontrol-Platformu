@@ -2,22 +2,27 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { getSession } from "@/lib/session";
+import { type Role, useSession } from "@/lib/session";
 
-const subscribe = (cb: () => void) => {
-  window.addEventListener("storage", cb);
-  return () => window.removeEventListener("storage", cb);
-};
+const noop = () => () => {};
 
-/** Oturum yoksa /login'e yönlendirir. */
-export default function RequireSession({ children }: { children: React.ReactNode }) {
+/** Oturum yoksa (ya da jetonun süresi dolduysa) /login'e yönlendirir. `roles` verilirse diğer rollere uyarı gösterir. */
+export default function RequireSession({ children, roles }: { children: React.ReactNode; roles?: Role[] }) {
   const router = useRouter();
-  const hasSession = useSyncExternalStore(subscribe, () => getSession() !== null, () => false);
-  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const session = useSession();
+  const mounted = useSyncExternalStore(
+    noop,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
-    if (mounted && !hasSession) router.replace("/login");
-  }, [mounted, hasSession, router]);
+    if (mounted && !session) router.replace("/login");
+  }, [mounted, session, router]);
 
-  return hasSession ? <>{children}</> : null;
+  if (!session) return null;
+  if (roles && !roles.includes(session.role)) {
+    return <p className="rounded bg-amber-50 p-3 text-amber-900">Bu sayfa için yetkiniz yok ({session.role}).</p>;
+  }
+  return <>{children}</>;
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Identity;
 using FleetControl.Modules.Fleet.Application;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FleetControl.Modules.Fleet.Controllers;
@@ -33,6 +34,7 @@ public sealed class VehicleCommandsController(
     }
 
     [HttpPost]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Send(string vehicleId, SendCommandRequest request, CancellationToken ct)
     {
         if (!ManualTypes.Contains(request.Type))

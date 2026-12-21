@@ -1,0 +1,38 @@
+{
+  "mission_id": "83d6513e-742f-4f40-8823-0eb8ccaf3640",
+  "vehicle": "veh-01",
+  "steps": {
+    "login": "operator@fleet.local",
+    "vehicles_online_s": 0.1,
+    "accept_s": 0.5,
+    "complete_s": 20.6,
+    "rule_id": "smoke-075701",
+    "config_applied_s": 0.5,
+    "alarm_s": 0.5,
+    "alarm_vehicle": "veh-02",
+    "alarm_raised_at": "2026-12-21T07:57:02.346+00:00",
+    "alarm_received_at": "2026-12-21T07:57:02.360708+00:00",
+    "alarm_clear_reason": "rule_removed",
+    "replay_frames": 134,
+    "replay_events": 9,
+    "waypoints_reached": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "path_m": 21.5,
+    "mission_version": 9
+  },
+  "checks": {
+    "vehicles_online": true,
+    "completed_le_90s": true,
+    "all_waypoints": true,
+    "replay_frames_gt_0": true,
+    "vehicle_moved": true,
+    "alarm_le_20s": true,
+    "alarm_acknowledged": true,
+    "alarm_cleared_on_rule_delete": true
+  },
+  "passed": true
+}

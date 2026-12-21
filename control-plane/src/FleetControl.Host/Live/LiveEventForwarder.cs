@@ -1,3 +1,4 @@
+using FleetControl.Contracts.Alarms;
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Missions;
 using FleetControl.SharedKernel.Events;
@@ -7,10 +8,11 @@ namespace FleetControl.Host.Live;
 
 /// <summary>
 /// Observer: olay yolundaki modül olaylarını dinler ve panele iter. Yayınlayan modül paneli tanımaz;
-/// yeni bir canlı mesaj eklemek için burada bir işleyici eklemek yeterlidir. (Alarm olayları Faz 4'te.)
+/// yeni bir canlı mesaj eklemek için burada bir işleyici eklemek yeterlidir.
 /// </summary>
 internal sealed class LiveEventForwarder(ILivePush live)
-    : IEventHandler<VehiclePresenceChanged>, IEventHandler<MissionStateChanged>, IEventHandler<CommandAcknowledged>
+    : IEventHandler<VehiclePresenceChanged>, IEventHandler<MissionStateChanged>, IEventHandler<CommandAcknowledged>,
+      IEventHandler<AlarmRaised>, IEventHandler<AlarmCleared>, IEventHandler<AlarmAcknowledged>
 {
     public Task HandleAsync(VehiclePresenceChanged e, CancellationToken ct) =>
         live.ToFleetAsync(LiveMessages.VehiclePresenceChanged, e, ct);
@@ -22,4 +24,12 @@ internal sealed class LiveEventForwarder(ILivePush live)
     /// <summary>Komut geçmişi yalnız o aracın sayfasında görünür: araç grubuna.</summary>
     public Task HandleAsync(CommandAcknowledged e, CancellationToken ct) =>
         live.ToVehicleAsync(e.VehicleId, LiveMessages.CommandAcknowledged, e, ct);
+
+    /// <summary>Alarm listesi ve üst çubuktaki sayaç her panelde güncellensin: bütün panellere.</summary>
+    public Task HandleAsync(AlarmRaised e, CancellationToken ct) => live.ToFleetAsync(LiveMessages.AlarmRaised, e, ct);
+
+    public Task HandleAsync(AlarmCleared e, CancellationToken ct) => live.ToFleetAsync(LiveMessages.AlarmCleared, e, ct);
+
+    public Task HandleAsync(AlarmAcknowledged e, CancellationToken ct) =>
+        live.ToFleetAsync(LiveMessages.AlarmAcknowledged, e, ct);
 }

@@ -1,4 +1,6 @@
+using FleetControl.Contracts.Identity;
 using FleetControl.Modules.Missions.Application;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -8,6 +10,7 @@ namespace FleetControl.Modules.Missions.Controllers;
 /// MVC Controller: görev uçları. İş kuralı yoktur; isteği <see cref="IMissionService"/>'e devreder,
 /// alan hatalarını <see cref="MissionProblemsAttribute"/> HTTP durumuna çevirir.
 /// Araç komutu gerektiren işlemler 202 döner: sonuç aracın bildireceği olayla gelir.
+/// Okuma viewer+, değişiklik operator+ (ADR-11).
 /// </summary>
 [ApiController]
 [Route("api/missions")]
@@ -28,6 +31,7 @@ public sealed class MissionsController(IMissionService missions, IMissionQueries
     }
 
     [HttpPost]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<ActionResult<MissionDetailDto>> Create(CreateMissionRequest request, CancellationToken ct)
     {
         var id = await missions.CreateAsync(request.Name, request.Waypoints, ct);
@@ -41,22 +45,27 @@ public sealed class MissionsController(IMissionService missions, IMissionQueries
             : Problem(statusCode: 404, title: "Görev bulunamadı", detail: missionId.ToString());
 
     [HttpPost("{missionId:guid}/assign")]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Assign(Guid missionId, AssignMissionRequest request, CancellationToken ct) =>
         Accepted(new { missionId, cmdId = await missions.AssignAsync(missionId, request.VehicleId, ct) });
 
     [HttpPost("{missionId:guid}/start")]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Start(Guid missionId, CancellationToken ct) =>
         Accepted(new { missionId, cmdId = await missions.StartAsync(missionId, ct) });
 
     [HttpPost("{missionId:guid}/pause")]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Pause(Guid missionId, CancellationToken ct) =>
         Accepted(new { missionId, cmdId = await missions.PauseAsync(missionId, ct) });
 
     [HttpPost("{missionId:guid}/resume")]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Resume(Guid missionId, CancellationToken ct) =>
         Accepted(new { missionId, cmdId = await missions.ResumeAsync(missionId, ct) });
 
     [HttpPost("{missionId:guid}/abort")]
+    [Authorize(Policy = Policies.Operator)]
     public async Task<IActionResult> Abort(
         Guid missionId,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AbortMissionRequest? request,

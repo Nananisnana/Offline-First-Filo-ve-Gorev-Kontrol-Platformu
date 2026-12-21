@@ -194,3 +194,80 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *Başka bir araç benim görevime olay yazabilir mi?* Hayır: araç kimliği konudan alınır (broker ACL'i aracın yalnız kendi konusuna yazmasına izin verir) ve `MissionFactService` görevin atandığı araç değilse olguyu kaydetmez (uyarı günlüğü; entegrasyon testi).
 - *Komut çevrimdışı araca nasıl ulaşıyor?* Ajan kalıcı oturumla (`clean_start=False`, 7 gün) bağlanır ve `cmd` konusuna QoS 1 abonedir; broker mesajı aracın oturumunda saklar, bağlanınca teslim eder.
 - *Saatler kayarsa?* `expiresAt` sunucu saati, karşılaştırma araç saati (TD-04). Kayma süre penceresini o kadar kaydırır; çözüm göreli süre.
+
+## Faz 4 — Kurallar + alarmlar + kimlik (21 Aralık 2026)
+
+**Ne yaptık**
+
+- Ajan: kural motoru (`rules/engine.py`: saf `evaluate(rule, state, sample)`; zaman örneğin `ts`'i; `forSeconds`, `cooldownSeconds`, koşul kalkınca `AlarmCleared`), `RuleRunner` (olaylar + kural durumu outbox'a tek işlemde; güvenli eylem `SafeActionExecutor` varsa), `ConfigSync` (kalıcı `config` mesajı → sürüm denetimi → kuralları yükle → `kv`'ye `config` ve `rule_states` → `state.configVersionApplied`; açılışta `kv`'den geri yükleme), `Outbox.add_events(..., kv=...)` ve `get_kv`, `Sampler.on_sample` kancası ve `set_interval`, `Uplink`'te `fleet/{id}/config` aboneliği.
+- Alarms modülü: `alarms.rules` CRUD (FluentValidation, alan adıyla 400), `config_state` sürümü (kaydetme + artırma tek işlem), `ConfigPublisherService` (kalıcı QoS 1 yayın, hata olursa 5 sn sonra yeniden; yeni kaydolan araca kendi `config`'i), `Alarm` aggregate + olay kaydı (`alarms.events`) + okuma modeli (`alarms.alarms`: `raised_at` araçtaki an, `received_at` sunucuya ulaşma), `AlarmFactService` (başka aracın alarmına olgu kaydedilmez), `AlarmService.AcknowledgeAsync` (beklenen sürümle, denetim `alarm.ack`), `RulesController`, `AlarmsController`; tohum kural `low-battery` (`battery_pct < 20`, 10 sn, alarm + `surface`).
+- Identity: `identity.users` (yalnız e-posta + parola özeti + rol), `UserSeeder` (parolalar `.env`'den), `AuthService` (bilinmeyen e-postada da sahte doğrulama; `auth.login`, `auth.login_failed`), `JwtTokenIssuer` (HS256, 8 saat), politikalar `viewer`/`operator`/`admin` + varsayılan politika (jetonsuz istek 401), `AuditingAuthorizationResultHandler` (her 403 → `access.denied`), `GET /api/me`, `GET /api/audit` (yönetici). Görev, komut, kural ve alarm onayı uçları `operator` ister; SignalR hub'ı jetonla bağlanır.
+- Sync: `POST /api/sync/batches` için `X-Api-Key` denetimi (yanlış/eksik → 401 + `sync.rejected`); gövde Faz 6'da (şimdilik 501).
+- Panel: gerçek giriş (`POST /api/auth/login`), oturum süresi dolunca ya da 401'de girişe dönüş, `/alarms` (durum ve araç süzgeci, araçta oluşma / sunucuya ulaşma / gecikme, "çevrimdışıyken oluştu" işareti, onay), `/rules` (tablo, oluşturma/düzenleme formu, silme, araç başına "sürüm N uygulandı"), `/audit` (yönetici; eylem/kişi süzgeci, "daha eski"), araç sayfasında açık alarmlar ve uygulanan kural sürümü, menüde onay bekleyen alarm sayısı ve rol. İzleyicide değişiklik düğmeleri (komut, görev işlemleri, "Yeni görev", kural formu, alarm onayı) gösterilmez; karar yine sunucuda.
+- Araçlar: `tools/fleet_api.py` (ortak JWT'li istemci; parolalar ortamdan ya da `.env`'den), `smoke.py` gerçek giriş + alarm adımı + `--security` (8 negatif vaka), yeni `tools/offline_alarm_test.py` (kopukken alarm), `partition_test.py` JWT ile; CI `e2e` işine güvenlik ve kopukken alarm adımları eklendi.
+- Belgeler: ADR-09, ADR-11, ER diyagramı ([`docs/diagrams/er.md`](diagrams/er.md), SVG + PNG), mimari belgesine kural/alarm yolu ve kimlik.
+- Testler: ajan 114 (kural motoru, `ConfigSync`, uplink `config`, örnekleyici kancası dahil; Faz 3'te 79); .NET 215 (Faz 3'te 172: alarm aggregate, kural doğrulayıcı, `config` eşlemesi birim; kural API, alarm API, güvenlik entegrasyon; `config` mesajı sözleşme testi; SignalR'da jetonsuz bağlantı reddi ve alarm itme).
+
+**Bitti ölçütü**
+
+- *`low_battery` + ağ kesik: kural araçta tetiklenir, bağlantı dönünce alarm oluştuğu andaki zaman damgasıyla panelde.* **Ölçüm:** [`docs/measurements/offline-alarm-2026-12-21.json`](measurements/offline-alarm-2026-12-21.json) (`tools/offline_alarm_test.py`). `veh-01` `low_battery.yaml` ile başladı, kural sürümünü uyguladı, 08:06:45.9'da ağı kesildi. Araç 68,7 sn sonra (08:07:54.641) kendi günlüğüne `alarm_raised` yazdı; o an sunucuda alarm yoktu. 15 sn sonra ağ geri geldi (08:08:09.8). Alarm sunucuya 08:09:02.0'da ulaştı. Panelde `raisedAt` **08:07:54.641**, yani araçtaki anla milisaniyesine kadar aynı; `receivedAt` bağlantı döndükten sonra. Fark 67,4 sn. Bağlantı dönüşünden teslime kadar geçen 52,4 sn'nin çoğu ajanın üstel bekleme süresi (TD-12). Panel kanıtı: [kopukken oluşan alarmlar](measurements/faz4-kopukken-alarm.png). "+1 dk 7 sn, çevrimdışıyken oluştu" görünür; aynı koşuda tohum kural `low-battery` da tetiklendi.
+- *viewer 403:* [`docs/measurements/security-2026-12-21.json`](measurements/security-2026-12-21.json). 8 vakanın hepsi reddedildi ve izi bulundu:
+  - İzleyicinin 5 değişiklik ucu 403 aldı ve her biri için tam bir `access.denied` kaydı yazıldı.
+  - Yanlış parola: REST 401 + `auth.login_failed`; MQTT bağlantısı reddedildi ve broker günlüğüne "not authorised" düştü.
+  - Anahtarsız senkron: 401 + `sync.rejected`.
+  - veh-02 kimliğiyle `fleet/veh-01/telemetry`'ye yayın: broker "Not authorized" (MQTT v5 PUBACK) döndü. Aynı 5 sn'de abone veh-01'in 25 gerçek iletisini aldı, sahte iletiyi almadı.
+  - Panelde izleyiciyle kontrol: kural formu, düzenleme, onay, "Yeni görev" ve komut düğmeleri 0 adet; `/audit` "yetkiniz yok". Ekran görüntüleri: [izleyici kurallar](measurements/faz4-izleyici-kurallar.png), [denetim kaydı](measurements/faz4-denetim.png), [hatalı giriş](measurements/faz4-giris-hatali.png).
+- *Duman testi yeşil:* [`docs/measurements/smoke-2026-12-21-faz4.json`](measurements/smoke-2026-12-21-faz4.json), temiz kurulum (`docker compose down -v`):
+  - giriş;
+  - 3 araç çevrimiçi (0,1 sn);
+  - görev kabul 0,5 sn, Completed 20,6 sn (≤ 90);
+  - `battery < 99` kuralı 0,5 sn'de 3 araçta uygulandı;
+  - alarm 0,5 sn'de geldi (≤ 20), onaylandı;
+  - kural silinince araç alarmı `rule_removed` ile temizledi (0,5 sn);
+  - tekrar oynatma 134 kare.
+  
+  Aynı yığında 30 sn partition testi de geçti (kayıp 0, boşluk 0, kopya 0; kısa komut `expired`, uzun komut `executed`). `check_integrity` üç araç için "gönderilen = saklanan" verdi; veh-01 iki konteyner yeniden oluşturmasından ve iki kesintiden geçmişti.
+- Panel akışı: [kural formu](measurements/faz4-kural-formu.png) → [kurallar ve araç başına uygulanan sürüm](measurements/faz4-kurallar.png) → [alarmlar](measurements/faz4-alarmlar.png) → [onay](measurements/faz4-alarm-onay.png) → [araç sayfasında açık alarm](measurements/faz4-arac-alarmlar.png).
+
+**Neden böyle**
+
+- *Kural neden araçta değerlendiriliyor?* FR-10: bağlantı kesikken de batarya düşer. Sunucuda değerlendirseydik kesintide alarm da güvenli eylem de olmazdı. Sunucu kuralın sahibi (tanım, doğrulama, sürüm, denetim); araç uygulayıcısı (ADR-09).
+- *Neden kod değil bildirimsel JSON?* Araca kod göndermek uzaktan kod yürütme kapısıdır ve doğrulanamaz. JSON kural iki tarafta da doğrulanır; hatalı kural 400 alır, ajanda geçersiz `config` yok sayılır ve eski küme sürer (ADR-09, KISS).
+- *`evaluate` neden saf fonksiyon ve neden örneğin zamanını kullanıyor?* Testler saatsiz: "10 sn sürdü mü" sorusu örnek dizisiyle sınanır. Gerçek saat kullansaydık outbox'tan geç işlenen örnek yanlış süre üretirdi. Aynı giriş her zaman aynı çıktıyı verir.
+- *Kural durumu neden outbox'la aynı işlemde?* Olay yazılıp durum yazılmadan ajan çökerse yeniden açılışta aynı alarm ikinci kez üretilirdi. Tersinde alarm hiç bildirilmezdi. Tek işlem ikisini birlikte ya da hiç yazar.
+- *`config` neden kalıcı (retained) mesaj?* Çevrimdışı araç bağlanınca son kural kümesini kendiliğinden alır; sunucunun "kim neyi kaçırdı" takibi gerekmez. Sürüm numarası aynı kümenin tekrar uygulanmasını önler. `configVersionApplied` panelde "uygulandı mı" sorusunu cevaplar.
+- *Alarm neden olay kaydında (event sourcing)?* Ne zaman oluştu (araçta), ne zaman geldi, kim onayladı, ne zaman ve neden kapandı: alarmın kendisi bir zaman çizelgesi (ADR-04). Okuma modeli aynı işlemde güncellenir; `received_at` olayın `recorded_at`'ından alınır, yeniden kurulumda değişmez.
+- *Rol denetimi neden politika + tek sonuç işleyicisi?* Yeni bir değişiklik ucu yalnız `[Authorize(Policy = Operator)]` ile korunur; reddi kendiliğinden denetim kaydına yazılır. Her denetleyicide `if (role != ...)` yazmak unutulmaya açık olurdu (SRP, kesişen ilgi tek yerde).
+- *Bilinmeyen e-postada neden sahte parola doğrulaması?* Yanıt süresi "bu e-posta var mı" bilgisini sızdırmasın. Mesaj da hangi alanın yanlış olduğunu söylemez.
+- *Panel neden izleyiciye düğme göstermiyor, sunucu zaten 403 veriyorsa?* Kullanılabilirlik: işe yaramayan düğme kafa karıştırır. Güvenlik sunucuda; panel değiştirilse bile 403 ve `access.denied` kaydı aynı.
+
+**Gözlemler (rapora girecek)**
+
+- *İlk kopukken alarm ölçümü 30 sn sınırını 0,2 sn ile kaçırdı:* alarm bağlantı döndükten 30,2 sn sonra geldi, çünkü ajan yeniden bağlanmayı üstel beklemeyle deniyor (1 → 60 sn, TD-12). Sınır 90 sn yapıldı; ölçümde 52,4 sn. Alarmın kendisi kaybolmadı ve zaman damgası doğruydu.
+- *İkinci koşuda alarm hiç üretilmedi, doğru davranış olarak:* kural durumu araçta kalıcı olduğu için önceki koşunun 300 sn'lik bekleme süresi (cooldown) yeni konteynerde de sürüyordu. Test artık her koşuda kendine özel kimlikli bir kural oluşturup sonunda siliyor. Gözlem, durumun yeniden başlatmada korunduğunu da gösterdi.
+- *Testte "araç hazır" ölçütü yanıltıcıydı:* konteyner yeniden oluşturulurken REST eski konteynerin son durumunu "çevrimiçi" gösterdi (0,0 sn'de "hazır"). Ölçüt yeni konteynerin kendi günlüğündeki `mqtt_connected` satırına bağlandı.
+- *Mosquitto ACL reddini yalnız debug günlüğüne yazıyor:* yanlış konu vakasının izi bu yüzden MQTT v5 PUBACK'teki "Not authorized" kodu (TD-17). Vakanın gerçekten sınandığını göstermek için aynı abonenin aynı sürede veh-01'in gerçek iletilerini aldığı da denetleniyor; abone hiç çalışmasaydı test yanlışlıkla geçerdi.
+- *İlk panel denemesinde sıcaklık kuralı hiç tetiklenmedi:* simülatör sıcaklığı ~30 °C, eşik 31,5'ti. Demo kuralı `battery_pct < 90` yapıldı.
+- *.NET güvenlik açığı uyarısı:* JwtBearer'ın geçişli bağımlılığı `Microsoft.Bcl.Cryptography` 10.0.2 NU1903 verdi (uyarılar hata sayılıyor). 10.0.16 merkezî paket yönetiminde sabitlendi.
+- *Mimari test A4 yakaladı:* `RuleVocabulary` ve `RuleAction` ilk sürümde `public`'ti (Domain dışa açık olmamalı). İkisi `internal` yapıldı; dışarıya `RuleActionDto` açıldı.
+
+**Bilinen sınırlamalar (bu fazda eklenen)**
+
+| ID | Sınırlama | Neden kabul edildi | Ne olursa giderilir |
+|---|---|---|---|
+| TD-17 | Broker ACL reddi denetim kaydına girmez; Mosquitto bunu yalnız debug düzeyinde günlükler. İz: MQTT v5 PUBACK "Not authorized" ve bağlantı günlüğü | Reddin kendisi broker'da; debug günlüğü her mesajı yazar, gürültü | Mosquitto eklentisi (dynamic security / auth plugin) ile reddi kontrol düzlemine bildirmek |
+| TD-18 | Temizlenmiş alarm onaylanamaz (409); onaylanmadan kapanan alarm "görülmedi" olarak işaretlenmez | Koşul kalktı, alarm kapandı; olay kaydı ve panel ne olduğunu gösterir | "Temizlendi ama onaylanmadı" süzgeci ya da temizlenmiş alarmda da onay |
+| TD-19 | JWT iptal edilemez: çıkış yalnız tarayıcıdaki jetonu siler; rol değişikliği jeton süresi (8 saat) dolunca etkili olur | Üç sabit kullanıcı (TD-09); kısa demo | Kısa ömürlü jeton + yenileme jetonu ya da sunucuda iptal listesi |
+| TD-20 | Jetonsuz istekler (401) denetim kaydına yazılmaz | Kimliği olmayan isteği yazmak kaydı gürültüyle doldurur; yanlış parola `auth.login_failed` olarak yazılıyor | Oran sınırlı bir "anonim erişim" sayacı |
+| TD-21 | Kural sözcükleri üç yerde: ajan (pydantic), sunucu (`RuleVocabulary`), panel (`types.ts`). Sözleşme testi ilk ikisini bağlar; panel kopyası denetlenmez | TD-08 ile aynı neden; panel yalnız seçenek listesi gösterir, doğrulama sunucuda | Sözcükleri `GET /api/rules/vocabulary` ile sunmak ya da şemadan üretmek |
+| TD-22 | Kural güncellemesi (PUT) aynı kimlikli kuralın araçtaki durumunu korur: bekleme süresi ve açık alarm sürer | Eşik değişince koşul kalkarsa alarm bir sonraki örnekte temizlenir; kural kimliği aynı kural demek | Güncellemede durumu sıfırlamak istenirse yeni kimlik (sil + oluştur) |
+
+**Sorulabilecekler**
+
+- *Araç çevrimdışıyken kural değişirse?* Sunucu sürümü artırır ve kalıcı `config` mesajını yayınlar. Broker son mesajı saklar; araç bağlanınca alır, uygular ve `state` ile yeni sürümü bildirir. Panelde o ana kadar "sürüm N → M (bağlanınca)" görünür.
+- *Kural silinince açık alarm ne olur?* Araç yeni kümeyi yüklerken kaldırılan kuralın duyurulmuş alarmı için `AlarmCleared{reason: rule_removed}` üretir (duman testinde ölçüldü).
+- *Aynı `AlarmRaised` iki kez gelirse?* `event_id` tekil, `ON CONFLICT DO NOTHING`. Akış değişmez, panelde tek alarm (`AlarmApiTests`).
+- *veh-02, veh-01'in alarmını temizlemeye çalışırsa?* Broker izin vermez (ACL). Yine de gelseydi kimlik konudan alınır ve `AlarmFactService` başka araca ait alarma olgu kaydetmez (entegrasyon testi).
+- *İzleyici API'yi doğrudan çağırırsa?* 403 + `access.denied` (aktör, hedef, gerekli rol). Panel düğmeleri yalnız görünüm; ölçümdeki 5 vaka doğrudan REST ile yapıldı.
+- *JWT çalınırsa?* 8 saat boyunca o kullanıcı adına işlem yapılabilir (TD-19); denetim kaydı kimin adına yapıldığını gösterir ama çalınmayı ayırt edemez. TLS yok (TD-02); jeton localStorage'da (TD-07).
+- *Parolalar nerede?* Kodda değil: `.env` (repoda yalnız `.env.example`). Veritabanında PBKDF2 özeti. Tohumlayıcı `.env`'deki parola değişince özeti günceller.

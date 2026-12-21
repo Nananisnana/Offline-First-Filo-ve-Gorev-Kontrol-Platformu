@@ -1,3 +1,5 @@
+import pytest
+
 from fleet_agent.models import Metrics, TelemetrySample
 from fleet_agent.ports import TelemetrySource
 from fleet_agent.sampler import Sampler
@@ -36,3 +38,27 @@ async def test_her_tikta_kaynaktan_okur_ve_hedefe_yazar() -> None:
         await sampler.tick()
     assert [s.ts for s in sink.items] == [1, 2, 3]
     assert sampler.samples_taken == 3
+
+
+async def test_ornek_yazildiktan_sonra_on_sample_cagrilir_hatasi_ornegi_kaybettirmez() -> None:
+    sink = ListSink()
+    seen: list[int] = []
+
+    async def on_sample(sample: TelemetrySample) -> None:
+        seen.append(sample.ts)
+        if sample.ts == 2:
+            raise RuntimeError("kural hatası")
+
+    sampler = Sampler(CountingSource(), sink, interval_s=1.0, on_sample=on_sample)
+    for _ in range(3):
+        await sampler.tick()
+    assert [s.ts for s in sink.items] == [1, 2, 3]
+    assert seen == [1, 2, 3]
+
+
+def test_ornekleme_araligi_degistirilebilir_gecersiz_deger_reddedilir() -> None:
+    sampler = Sampler(CountingSource(), ListSink(), interval_s=1.0)
+    sampler.set_interval(0.5)
+    assert sampler.interval_s == 0.5
+    with pytest.raises(ValueError):
+        sampler.set_interval(0)

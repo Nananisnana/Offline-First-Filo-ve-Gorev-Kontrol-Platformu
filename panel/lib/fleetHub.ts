@@ -7,6 +7,7 @@ import { API_URL } from "./api";
 import { type HubStatus, useLiveStore } from "./liveStore";
 import { getSession } from "./session";
 import type {
+  AlarmLiveMessage,
   CommandAcknowledgedMessage,
   MissionStateChangedMessage,
   PresenceEvent,
@@ -23,6 +24,7 @@ export type HubEvent =
   | { kind: "presence"; event: PresenceEvent }
   | { kind: "mission"; event: MissionStateChangedMessage }
   | { kind: "command"; event: CommandAcknowledgedMessage }
+  | { kind: "alarm"; event: AlarmLiveMessage }
   | { kind: "reconnected" }; // kopukken kaçan olaylar için her şey yeniden çekilir
 
 const listeners = new Set<(e: HubEvent) => void>();
@@ -64,6 +66,9 @@ function getConnection(): HubConnection {
   });
   c.on("MissionStateChanged", (e: MissionStateChangedMessage) => notify({ kind: "mission", event: e }));
   c.on("CommandAcknowledged", (e: CommandAcknowledgedMessage) => notify({ kind: "command", event: e }));
+  for (const name of ["AlarmRaised", "AlarmCleared", "AlarmAcknowledged"]) {
+    c.on(name, (e: AlarmLiveMessage) => notify({ kind: "alarm", event: e }));
+  }
   c.onreconnecting(() => setStatus("reconnecting"));
   c.onreconnected(async () => {
     setStatus("connected");
@@ -72,13 +77,16 @@ function getConnection(): HubConnection {
   });
   c.onclose(() => {
     setStatus("disconnected");
-    setTimeout(() => void start(), 5000);
+    if (!stopped) setTimeout(() => void start(), 5000);
   });
   connection = c;
   return c;
 }
 
+let stopped = false;
+
 async function start() {
+  if (stopped || !getSession()) return; // oturum yoksa sunucu 401 verir; girişten sonra yeniden denenir
   const c = getConnection();
   if (c.state !== HubConnectionState.Disconnected) return;
   setStatus("connecting");
@@ -92,6 +100,15 @@ async function start() {
   }
 }
 
+/** Çıkışta bağlantıyı kapatır; eski jetonla yeniden bağlanmasın diye bağlantı nesnesi de atılır. */
+export async function stopFleetHub() {
+  stopped = true;
+  const c = connection;
+  connection = null;
+  if (c) await c.stop();
+  setStatus("disconnected");
+}
+
 /** Olayın geçersiz kıldığı TanStack Query anahtarları (saf fonksiyon; test edilebilir). */
 export function staleKeys(e: HubEvent): string[][] {
   switch (e.kind) {
@@ -101,8 +118,10 @@ export function staleKeys(e: HubEvent): string[][] {
       return [["missions"], ["mission", e.event.missionId]];
     case "command":
       return [["commands", e.event.vehicleId]];
+    case "alarm":
+      return [["alarms"]];
     case "reconnected":
-      return [["vehicles"], ["vehicle"], ["missions"], ["mission"], ["commands"]];
+      return [["vehicles"], ["vehicle"], ["missions"], ["mission"], ["commands"], ["alarms"]];
   }
 }
 
@@ -110,6 +129,7 @@ export function staleKeys(e: HubEvent): string[][] {
 export function useFleetHub(): HubStatus {
   const qc = useQueryClient();
   useEffect(() => {
+    stopped = false;
     void start();
     const listener = (e: HubEvent) => {
       for (const queryKey of staleKeys(e)) void qc.invalidateQueries({ queryKey });

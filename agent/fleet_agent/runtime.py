@@ -8,6 +8,8 @@ Veri akışı (ADR-05): ``Sampler`` → ``Outbox`` (disk) → ``Drainer`` → ``
 Sampler ağın durumunu bilmez; bağlantı yokken de diske yazmaya devam eder.
 Komut yolu (ADR-10): ``Uplink`` (``cmd``) → ``CommandExecutor`` → adaptör → onay ``Outbox``'a.
 Görev olayları: adaptörün ``events`` kuyruğu → ``EventPump`` → ``Outbox``.
+Kurallar (ADR-09): retained ``config`` → ``ConfigSync`` → ``RuleEngine``; her örnek →
+``RuleRunner`` → alarm olayları ``Outbox``'a, güvenli eylem adaptöre. Ağ gerekmez (FR-10).
 """
 
 from __future__ import annotations
@@ -22,10 +24,13 @@ from fleet_agent import __version__
 from fleet_agent.adapters.registry import AdapterRegistry
 from fleet_agent.commands.executor import CommandExecutor
 from fleet_agent.config import AgentSettings
+from fleet_agent.config_sync import ConfigSync
 from fleet_agent.event_pump import EventPump
 from fleet_agent.models import StateMessage
 from fleet_agent.outbox import Outbox
 from fleet_agent.ports import MissionExecutor, capabilities_of
+from fleet_agent.rules.engine import RuleEngine
+from fleet_agent.rules.runner import RuleRunner
 from fleet_agent.sampler import Sampler
 from fleet_agent.uplink import Drainer, NotConnectedError, Uplink
 
@@ -42,14 +47,29 @@ class AgentRuntime:
         self.capabilities = capabilities_of(self.source)
         self.outbox = Outbox(settings.outbox_path, telemetry_cap=settings.outbox_telemetry_cap)
         self.executor = CommandExecutor(self.source, self.outbox, settings.vehicle_id)
-        self.uplink = Uplink(settings, state_provider=self.current_state, on_command=self.executor.handle)
+        self.rules = RuleEngine()
+        self.rule_runner = RuleRunner(self.rules, self.outbox, self.source)
+        self.config_sync = ConfigSync(
+            self.rules,
+            self.outbox,
+            on_applied=self._publish_state_soon,
+            on_sample_interval=self._set_interval,
+        )
+        self.uplink = Uplink(
+            settings,
+            state_provider=self.current_state,
+            on_command=self.executor.handle,
+            on_config=self.config_sync.handle,
+        )
         self.event_pump = (
             EventPump(self.source.events, self.outbox) if isinstance(self.source, MissionExecutor) else None
         )
         self.drainer = Drainer(
             self.outbox, self.uplink, settings.vehicle_id, on_drained=self.uplink.publish_state
         )
-        self.sampler = Sampler(self.source, self.outbox, settings.sample_interval_s)
+        self.sampler = Sampler(
+            self.source, self.outbox, settings.sample_interval_s, on_sample=self.rule_runner.on_sample
+        )
 
     def current_state(self) -> StateMessage:
         return StateMessage(
@@ -60,9 +80,17 @@ class AgentRuntime:
             capabilities=self.capabilities,
             last_seq=self.outbox.last_telemetry_seq,
             pending_outbox=self.outbox.pending_count,
-            config_version=0,
+            config_version=self.config_sync.version,
             mission=self.source.mission_summary() if isinstance(self.source, MissionExecutor) else None,
         )
+
+    def _set_interval(self, interval_s: float) -> None:
+        self.sampler.set_interval(interval_s)
+
+    async def _publish_state_soon(self) -> None:
+        """Yeni yapılandırma uygulanınca sunucu "sürüm uygulandı" bilgisini beklemeden görsün."""
+        with contextlib.suppress(NotConnectedError):
+            await self.uplink.publish_state()
 
     async def _report_state(self) -> None:
         """10 sn'de bir durum yayını; bağlantı yokken biriken kuyruğu günlüğe yazar."""
@@ -96,6 +124,7 @@ class AgentRuntime:
             interval_s=self.settings.sample_interval_s,
         )
         await self.outbox.open()
+        await self.config_sync.restore()  # ağ yokken de son kurallarla açılır
         await self.source.start()
         try:
             async with asyncio.TaskGroup() as tg:

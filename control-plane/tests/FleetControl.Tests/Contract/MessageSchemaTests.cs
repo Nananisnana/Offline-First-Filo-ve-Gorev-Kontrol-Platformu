@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using FleetControl.Modules.Alarms.Application;
+using FleetControl.Modules.Alarms.Domain;
 using FleetControl.Modules.Fleet.Application;
 using FleetControl.Modules.Fleet.Domain;
 using FleetControl.Modules.Telemetry.Application;
@@ -66,6 +68,27 @@ public class MessageSchemaTests
         var message = new VehicleEventsMessage(1, "auv-01",
             [new VehicleEvent(Guid.NewGuid(), 7, "WaypointReached", T0.ToUnixTimeMilliseconds(), data.RootElement.Clone())]);
         await AssertValidAsync("events", MqttJson.Serialize(message));
+    }
+
+    [Fact]
+    public async Task Server_config_message_matches_config_schema()
+    {
+        var rules = new[]
+        {
+            AlarmRule.Create("low-battery", new RuleSpec("battery_pct", "<", 20, 10, 300, "warning",
+                [new RuleAction("raise_alarm"), new RuleAction("safe_action", "surface")], true), T0),
+            AlarmRule.Create("too-deep", new RuleSpec("depth_m", ">=", 4.5, 0, 60, "critical",
+                [new RuleAction("safe_action", "stop")], true), T0),
+        };
+        await AssertValidAsync("config", MqttJson.Serialize(ConfigMessage.From(7, rules)));
+    }
+
+    [Fact]
+    public async Task Config_schema_rejects_a_rule_with_an_unknown_metric()
+    {
+        var rule = AlarmRule.Create("x", new RuleSpec("altitude", "<", 1, 0, 0, "info", [new RuleAction("raise_alarm")], true), T0);
+        var errors = await ValidateAsync("config", Encoding.UTF8.GetString(MqttJson.Serialize(ConfigMessage.From(1, [rule]))));
+        errors.ShouldNotBeEmpty();
     }
 
     [Fact]

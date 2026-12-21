@@ -185,7 +185,7 @@ export default function NewMissionPage() {
         </Link>
         <h1 className="text-2xl font-semibold">Yeni görev</h1>
       </div>
-      <RequireSession>
+      <RequireSession roles={["operator", "admin"]}>
         <NewMissionForm />
       </RequireSession>
     </main>

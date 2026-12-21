@@ -64,9 +64,10 @@ jobs:
       - run: npm run build
 
   # Donanım ve laptop olmadan sistemin uçtan uca çalıştığının kanıtı (plan bölüm 9):
-  # bütün yığını compose ile kurar, 3 aracın çevrimiçi olmasını bekler, 30 sn'lik kesinti testini çalıştırır.
+  # bütün yığını compose ile kurar, 3 aracın çevrimiçi olmasını bekler; duman testi, 8 güvenlik vakası,
+  # kopukken alarm senaryosu ve 30 sn'lik kesinti testini çalıştırır. Parolalar .env.example'dan gelir.
   e2e:
-    name: e2e (compose + duman testi + 30 sn partition testi)
+    name: e2e (compose + duman + güvenlik + kopukken alarm + 30 sn partition)
     runs-on: ubuntu-24.04
     needs: [agent, control-plane, panel]
     timeout-minutes: 30
@@ -78,16 +79,28 @@ jobs:
       - run: cp .env.example .env
       - name: Yığını kur
         run: docker compose up -d --build --wait --wait-timeout 600
-      - name: 3 araç çevrimiçi (≤ 60 sn)
-        run: |
-          for i in $(seq 1 60); do
-            n=$(curl -fs http://localhost:8080/api/vehicles | python -c "import json,sys; print(sum(v['online'] for v in json.load(sys.stdin)))" || echo 0)
-            echo "çevrimiçi: $n"; [ "$n" -ge 3 ] && exit 0; sleep 1
-          done
-          exit 1
       - run: pip install -r tools/requirements.txt
-      - name: Duman testi (4 waypoint'lik görev ≤ 90 sn'de Completed, replay > 0 kare)
+      - name: 3 araç çevrimiçi (≤ 60 sn)
+        working-directory: tools
+        run: |
+          python - <<'EOF'
+          import sys, time
+          from fleet_api import Api
+          api = Api("http://localhost:8080").login("viewer")
+          for _ in range(60):
+              n = sum(v["online"] for v in api.get("/api/vehicles"))
+              print("çevrimiçi:", n, flush=True)
+              if n >= 3:
+                  sys.exit(0)
+              time.sleep(1)
+          sys.exit(1)
+          EOF
+      - name: Duman testi (giriş, görev ≤ 90 sn'de Completed, battery < 99 alarmı ≤ 20 sn, replay > 0 kare)
         run: python tools/smoke.py --json e2e-measurements/smoke.json
+      - name: Güvenlik vakaları (NFR-3, 8 negatif vaka reddedilir ve denetlenir)
+        run: python tools/smoke.py --security --json e2e-measurements/security.json
+      - name: Kopukken alarm (low_battery; alarm araçta oluşur, bağlanınca oluştuğu anla gelir)
+        run: python tools/offline_alarm_test.py --out e2e-measurements
       - name: Partition testi (30 sn + süresi dolan komut adımı)
         run: python tools/partition_test.py 30 --out e2e-measurements
       - name: Bütünlük (bütün araçlar, son 5 dk)

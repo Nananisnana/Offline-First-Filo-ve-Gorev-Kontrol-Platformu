@@ -48,3 +48,24 @@ async def test_isleyici_hatasi_baglantiyi_dusurmez(settings: AgentSettings) -> N
         settings, state_provider=lambda: StateMessage(vehicle_id="veh-01", online=True), on_command=boom
     )
     await uplink._dispatch("fleet/veh-01/cmd", ENVELOPE.encode())  # istisna dışarı sızmaz
+
+
+async def test_config_konusu_config_isleyicisine_gider_baska_aracinki_gitmez(settings: AgentSettings) -> None:
+    configs: list[bytes | bytearray | str] = []
+
+    async def on_config(payload: bytes | bytearray | str) -> None:
+        configs.append(payload)
+
+    async def broken(payload: bytes | bytearray | str) -> None:
+        raise RuntimeError("x")
+
+    received: list[CommandEnvelope] = []
+    uplink = make(settings, received)
+    uplink._on_config = on_config
+    await uplink._dispatch("fleet/veh-01/config", b'{"v":1,"configVersion":1}')
+    await uplink._dispatch("fleet/veh-02/config", b'{"v":1,"configVersion":2}')
+    assert configs == [b'{"v":1,"configVersion":1}']
+    assert received == []
+
+    uplink._on_config = broken
+    await uplink._dispatch("fleet/veh-01/config", b"{}")  # istisna dışarı sızmaz

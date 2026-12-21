@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import AlarmTable from "@/components/AlarmTable";
 import CommandPanel from "@/components/CommandPanel";
 import MissionStateBadge from "@/components/MissionStateBadge";
 import RequireSession from "@/components/RequireSession";
@@ -14,7 +15,7 @@ import { apiGet } from "@/lib/api";
 import { useVehicleSubscription } from "@/lib/fleetHub";
 import { useLiveStore } from "@/lib/liveStore";
 import { buildSeries, WINDOW_MS } from "@/lib/series";
-import type { TelemetryPoint, Vehicle } from "@/lib/types";
+import type { Alarm, TelemetryPoint, Vehicle } from "@/lib/types";
 
 /** Saniyede bir ilerleyen "şimdi": grafik penceresi kayar. */
 function useNow(intervalMs = 1000) {
@@ -32,6 +33,27 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-slate-500">{label}</dt>
       <dd className="font-medium">{children}</dd>
     </div>
+  );
+}
+
+/** Aracın temizlenmemiş alarmları (FR-11). Hub olayları ["alarms"] önekiyle bu sorguyu da tazeler. */
+function VehicleAlarms({ id }: { id: string }) {
+  const alarms = useQuery({
+    queryKey: ["alarms", "open", id],
+    queryFn: () => apiGet<Alarm[]>(`/api/alarms?state=open&vehicleId=${encodeURIComponent(id)}&limit=50`),
+    refetchInterval: 15_000,
+  });
+  if (!alarms.data?.length) return null;
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">
+        Açık alarmlar{" "}
+        <Link href="/alarms" className="text-sm font-normal text-sky-700 hover:underline">
+          tümü →
+        </Link>
+      </h2>
+      <AlarmTable alarms={alarms.data} showVehicle={false} />
+    </section>
   );
 }
 
@@ -93,6 +115,11 @@ function VehicleView({ id }: { id: string }) {
             {v?.adapter ?? "—"} {v?.agentVersion ? `· ajan ${v.agentVersion}` : ""}
           </Field>
           <Field label="Yetenekler">{v?.capabilities.join(", ") || "—"}</Field>
+          <Field label="Kural sürümü (uygulanan)">
+            <Link href="/rules" className="text-sky-700 hover:underline">
+              {v ? v.configVersionApplied : "—"}
+            </Link>
+          </Field>
           <Field label="Batarya">{last?.batteryPct != null ? `${last.batteryPct.toFixed(1)} %` : "—"}</Field>
           <Field label="Derinlik">{last?.depthM != null ? `${last.depthM.toFixed(2)} m` : "—"}</Field>
           <Field label="Sıcaklık">{last?.tempC != null ? `${last.tempC.toFixed(1)} °C` : "—"}</Field>
@@ -110,6 +137,8 @@ function VehicleView({ id }: { id: string }) {
           </Field>
         </dl>
       </section>
+
+      <VehicleAlarms id={id} />
 
       <CommandPanel vehicleId={id} />
 

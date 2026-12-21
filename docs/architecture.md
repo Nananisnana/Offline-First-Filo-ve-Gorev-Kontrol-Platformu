@@ -49,10 +49,13 @@ Bileşenler birbirini çağırmaz; ortak kalıcı depo (SQLite outbox) etrafınd
 flowchart LR
   SRC["TelemetrySource<br/>(SimAdapter, ileride ReplayAdapter)"] --> SM[Sampler]
   SM -->|add_sample| OB[("Outbox<br/>SQLite, WAL<br/>outbox · kv · processed_commands")]
-  RE["RuleEngine (Faz 4)"] -. add_event .-> OB
+  SM -->|on_sample| RR["RuleRunner → RuleEngine (Faz 4)"]
+  RR -->|"add_events + kv(rule_states)"| OB
+  CS["ConfigSync (Faz 4)"] -->|"kv(config, rule_states)"| OB
   CE["CommandExecutor (Faz 3)"] -. add_cmd_ack .-> OB
   OB -->|"next_batch: önce olaylar, sonra ≤200 telemetri"| DR["Drainer<br/>(≤4 onaysız mesaj)"]
   DR --> UP["Uplink<br/>MQTT 5, clean_start=false, LWT"]
+  UP -->|"fleet/{id}/config"| CS
   UP -->|PUBACK → mark_acked| OB
   UP <--> BR[(Mosquitto)]
 ```
@@ -98,12 +101,55 @@ Ayrıntı: [`diagrams/seq-komut.md`](diagrams/seq-komut.md). Özet: sunucuda `pe
 
 **Ajanda Command deseni** (CD-2'nin parçası, Faz 5'te çizilecek): `Command` soyut sınıfı ← 8 somut komut; `CommandFactory` `type` metninden sınıfı seçer; `CommandExecutor` denetler ve yürütür. Araç tarafındaki görev olayları adaptörün `events` kuyruğundan `EventPump` ile outbox'a akar (veri merkezli yapı, ADR-05).
 
+## Kurallar ve alarmlar (Faz 4, ADR-09)
+
+Kuralın sahibi sunucu (tanım, doğrulama, sürüm, denetim), uygulayıcısı araç. Alarm araçta oluşur; outbox üzerinden, bağlantı kesik olsa bile kaybolmadan ve **oluştuğu anın zaman damgasıyla** sunucuya gelir.
+
+```mermaid
+flowchart LR
+  OP["Operatör<br/>POST/PUT/DELETE /api/rules"] --> RS["RuleService<br/>(FluentValidation → 400)"]
+  RS -->|"kaydet + config_version++<br/>tek işlem"| RT[("alarms.rules<br/>alarms.config_state")]
+  RS -->|"rule.*"| AU[("identity.audit_entries")]
+  RS -->|"RequestAll()"| CP["ConfigPublisherService<br/>(kanal; hata → 5 sn sonra)"]
+  CP -->|"kalıcı, QoS 1<br/>fleet/{id}/config"| BR["Mosquitto"]
+  BR --> CS["Ajan: ConfigSync<br/>sürüm aynıysa atla"]
+  CS -->|"load(rules)"| EN["RuleEngine<br/>(saf evaluate)"]
+  CS -->|"config, rule_states<br/>+ rule_removed olayları"| OB[("Outbox (SQLite)<br/>outbox + kv")]
+  SM["Sampler"] -->|"on_sample"| RR["RuleRunner"] --> EN
+  RR -->|"AlarmRaised/Cleared + rule_states<br/>tek işlem"| OB
+  RR -->|"safe_action"| VH["SafeActionExecutor<br/>(adaptör)"]
+  OB -->|"bağlantı varken boşaltılır"| BR
+  BR -->|"fleet/{id}/events"| AH["AlarmEventsMqttHandler"] --> FS["AlarmFactService<br/>(başka aracın alarmı → atla)"]
+  FS -->|"AppendFactAsync(event_id)"| AE[("alarms.events")]
+  AE -->|"aynı işlem"| PJ["AlarmProjector"] --> AR[("alarms.alarms<br/>raised_at = araçtaki an<br/>received_at = recorded_at")]
+  OP2["Operatör<br/>POST /api/alarms/{id}/ack"] --> AS["AlarmService<br/>(beklenen sürüm; Raised değilse 409)"] --> AE
+  FS & AS -->|"AlarmRaised/Cleared/Acknowledged"| BUS["IEventBus"] --> LV["LiveEventForwarder → SignalR → panel /alarms"]
+```
+
+- **Ajan tarafı veri merkezli kalır (ADR-05):** kural motoru ağı tanımaz; olaylarını outbox'a yazar. `config` ve kural durumu (`rule_states`) da aynı SQLite deposunda (`kv`); ajan yeniden başlayınca açık alarm ve bekleme süresi kaldığı yerden sürer.
+- **Sürüm geri bildirimi:** ajan `config`'i uygulayınca `state.configVersionApplied`'ı yayınlar; `fleet.vehicles.config_version_applied` panelde araç başına "sürüm N uygulandı" olarak görünür.
+- **Alarm yaşam döngüsü:** `raised → acknowledged` (sunucu kararı, operatör) ve `raised|acknowledged → cleared` (araç olgusu: `condition_cleared` ya da `rule_removed`). Araç olgusu reddedilmez; uymayan olgu kayda girer, durumu değiştirmez (Faz 3'teki görev kuralıyla aynı).
+
+## Kimlik ve yetki (Faz 4, ADR-11)
+
+| Katman | Kimlik | Yetki | İz |
+|---|---|---|---|
+| Araç ↔ broker | Araç başına Mosquitto kullanıcısı (`vehicleId`) | ACL: yalnız `fleet/%u/...`; kontrol düzlemi kimliği konudan alır | broker yanıtı ve günlüğü (TD-17) |
+| Panel/istemci ↔ REST, SignalR | `POST /api/auth/login` → HS256 JWT (`sub`, `email`, `role`; 8 sa) | politikalar `viewer` ⊂ `operator` ⊂ `admin`; varsayılan en az `viewer` | `auth.login`, `auth.login_failed`, `access.denied` (tek sonuç işleyicisi) |
+| Saha → bulut senkron | `X-Api-Key` (Faz 6) | anahtar listesi, sabit zamanlı karşılaştırma | `sync.rejected` |
+
+- Değişiklik uçları (`operator`): görev oluştur/ata/başlat/duraklat/sürdür/iptal, araç komutu, kural oluştur/güncelle/sil, alarm onayı. Yalnız yönetici: `GET /api/audit`. Anonim: sağlık, sistem bilgisi, giriş.
+- Denetim kaydındaki aktör her zaman jetondaki e-posta (`ICurrentUser`); istemcinin gönderdiği bir alan değildir.
+- Panel jetonu `localStorage`'da tutar (TD-07); 401'de oturumu siler. Rol yalnız arayüzü sadeleştirir.
+
+Veri modeli: [`diagrams/er.md`](diagrams/er.md).
+
 ## Mesaj sözleşmesi
 
 Şemaların tek kaynağı ajandaki pydantic modelleri (`fleet_agent/models.py`). `python -m fleet_agent.schemas.export` → [`schemas/`](schemas/) (konu başına bir JSON Schema dosyası, `$ref`'siz, kendi içinde yeterli). İki test ayrışmayı yakalar:
 
 - Ajan: `tests/test_schemas_export.py`, dosyalar modellerle güncel değilse kırılır.
-- .NET: `Contract/MessageSchemaTests.cs`, sunucunun ürettiği `cmd` mesajını ve okuduğu dört mesajın (.NET kayıt tiplerinin) serileştirilmiş halini şemalarla doğrular. Bir alan adı iki dilde farklılaşırsa zorunlu alan eksik çıkar (TD-08'in güvencesi).
+- .NET: `Contract/MessageSchemaTests.cs`, sunucunun ürettiği `cmd` ve `config` mesajlarını ve okuduğu dört mesajın (.NET kayıt tiplerinin) serileştirilmiş halini şemalarla doğrular. Bir alan adı iki dilde farklılaşırsa zorunlu alan eksik çıkar (TD-08'in güvencesi).
 
 ## Otomatik mimari kurallar
 

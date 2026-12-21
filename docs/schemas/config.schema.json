@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "``fleet/{vehicleId}/config`` (retained): kurallar + örnekleme aralığı + sürüm.",
+  "description": "``fleet/{vehicleId}/config`` (retained): kurallar + örnekleme aralığı + sürüm.\n\n``sample_interval_s`` boşsa araç kendi ayarını (``SAMPLE_INTERVAL_S``) korur.",
   "properties": {
     "configVersion": {
       "minimum": 0,
@@ -61,10 +61,20 @@
             "type": "integer"
           },
           "id": {
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
           "metric": {
+            "enum": [
+              "battery_pct",
+              "depth_m",
+              "heading_deg",
+              "speed_mps",
+              "pos_x",
+              "pos_y",
+              "temp_c"
+            ],
             "title": "Metric",
             "type": "string"
           },
@@ -107,10 +117,17 @@
       "type": "array"
     },
     "sampleIntervalS": {
-      "default": 1.0,
-      "exclusiveMinimum": 0,
-      "title": "Sampleintervals",
-      "type": "number"
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sampleintervals"
     },
     "v": {
       "const": 1,

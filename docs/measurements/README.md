@@ -26,10 +26,27 @@
 
 CI'daki `e2e` işi aynı testi 30 sn ile her itmede çalıştırır ve dosyayı artefakt olarak saklar.
 
-## Duman testi (Faz 3)
+## Duman testi (Faz 3, Faz 4)
 
-`tools/smoke.py --json <dosya>`: 3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → Completed → tekrar oynatma. `steps` süreleri (sn) ve sayıları, `checks` ölçütleri taşır (`completed_le_90s`, `all_waypoints`, `replay_frames_gt_0`, `vehicle_moved`). Giriş ve alarm adımları Faz 4'e kadar `skipped`.
+`tools/smoke.py --json <dosya>`: giriş → 3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → Completed → `battery < 99` kuralı → alarm → onay → kural silinince temizlenme → tekrar oynatma. `steps` süreleri (sn) ve sayıları, `checks` ölçütleri taşır (`completed_le_90s`, `all_waypoints`, `replay_frames_gt_0`, `vehicle_moved`, `alarm_le_20s`, `alarm_acknowledged`, `alarm_cleared_on_rule_delete`). `smoke-2026-12-21.json` Faz 3 koşusu (giriş ve alarm adımları o zaman `skipped`), `smoke-2026-12-21-faz4.json` Faz 4 koşusu.
+
+## Güvenlik vakaları (Faz 4, NFR-3)
+
+`tools/smoke.py --security --json <dosya>` → `security-*.json`. Her vaka için `rejected` (istek reddedildi mi) ve `audited` (izi bulundu mu: denetim kaydı satırı, broker günlüğü ya da broker'ın yanıtı; TD-17) ve `detail`. `passed`: 8 vakanın hepsinde ikisi de doğru.
+
+## Kopukken alarm (Faz 4 "bitti" ölçütü)
+
+`tools/offline_alarm_test.py` → `offline-alarm-<tarih>.json`.
+
+| Alan | Anlamı |
+|---|---|
+| `times.disconnected_at`, `reconnected_at` | Ağın kesildiği ve geri geldiği an (test makinesi saati) |
+| `times.vehicle_occurred_at` | Ajan günlüğündeki `alarm_raised` satırının `occurred_at`'ı (araçta koşulun gerçekleştiği an) |
+| `times.server_raised_at`, `server_received_at` | REST'teki alarmın `raisedAt` ve `receivedAt` alanları |
+| `durations_s.raised_to_received` | Araçta oluşma → sunucuya ulaşma |
+| `durations_s.delivery_after_reconnect` | Ağ dönüşü → alarmın REST'te görünmesi (ajanın üstel bekleme süresi dahil, TD-12) |
+| `checks` | kopukken araçta oluştu, kopukken sunucuda yoktu, `raisedAt` araçtaki an (±1 sn), yeniden bağlanmadan önce oluştu, sonra ulaştı, ≤ 90 sn'de teslim |
 
 ## Ekran görüntüleri
 
-`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `partition-*-panel-*.png`: Faz 2 kesinti kanıtı.
+`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `faz4-*.png`: hatalı giriş, kural formu, kurallar ve araç başına uygulanan sürüm, alarmlar ve onay, araç sayfasında açık alarm, kopukken oluşan alarmlar, izleyicinin kural sayfası (düğmesiz), yönetici denetim kaydı. `partition-*-panel-*.png`: Faz 2 kesinti kanıtı.

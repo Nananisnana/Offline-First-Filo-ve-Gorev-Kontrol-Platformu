@@ -73,6 +73,11 @@ services:
       Mqtt__Port: "1883"
       Mqtt__Username: control-plane
       Mqtt__Password: ${MQTT_CONTROL_PLANE_PASSWORD:?}
+      # Kimlik (ADR-11): JWT imza anahtarı ve üç tohum kullanıcının parolası .env'den gelir
+      Jwt__Secret: ${JWT_SECRET:?}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?}
+      Seed__OperatorPassword: ${SEED_OPERATOR_PASSWORD:?}
+      Seed__ViewerPassword: ${SEED_VIEWER_PASSWORD:?}
       Cors__Origins: "http://localhost:3000"
     ports:
       - "8080:8080"

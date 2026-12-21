@@ -55,6 +55,7 @@ def topic(vehicle_id: str, suffix: str) -> str:
 
 
 CommandHandler = Callable[[CommandEnvelope], Awaitable[object]]
+ConfigHandler = Callable[[bytes | bytearray | str], Awaitable[object]]
 
 
 class Uplink:
@@ -64,11 +65,13 @@ class Uplink:
         state_provider: Callable[[], StateMessage],
         backoff: Backoff | None = None,
         on_command: CommandHandler | None = None,
+        on_config: ConfigHandler | None = None,
     ) -> None:
         self.settings = settings
         self.vehicle_id = settings.vehicle_id
         self._state_provider = state_provider
         self._on_command = on_command
+        self._on_config = on_config
         self._backoff = backoff or Backoff(initial=1.0, maximum=60.0)
         self._client: aiomqtt.Client | None = None
         self.connected = asyncio.Event()
@@ -98,8 +101,9 @@ class Uplink:
                     self._client = client
                     self._backoff.reset()
                     # Kalıcı oturum: abonelik broker'da kalır; çevrimdışıyken gelen komutlar
-                    # bağlanınca teslim edilir.
+                    # bağlanınca teslim edilir. ``config`` retained: her abonelikte son sürüm gelir.
                     await client.subscribe(topic(self.vehicle_id, "cmd"), qos=1)
+                    await client.subscribe(topic(self.vehicle_id, "config"), qos=1)
                     await self.publish_state()
                     self.connected.set()
                     log.info("mqtt_connected", host=self.settings.mqtt_host)
@@ -119,6 +123,9 @@ class Uplink:
 
     async def _dispatch(self, message_topic: str, payload: object) -> None:
         """Gelen mesajı işler. Bozuk bir mesaj ya da işleyici hatası bağlantıyı düşürmez."""
+        if message_topic == topic(self.vehicle_id, "config"):
+            await self._dispatch_config(payload)
+            return
         if message_topic != topic(self.vehicle_id, "cmd") or self._on_command is None:
             return
         try:
@@ -131,6 +138,15 @@ class Uplink:
             await self._on_command(envelope)
         except Exception:
             log.exception("command_handler_failed", cmd_id=envelope.cmd_id)
+
+    async def _dispatch_config(self, payload: object) -> None:
+        if self._on_config is None:
+            return
+        data = payload if isinstance(payload, bytes | bytearray | str) else str(payload)
+        try:
+            await self._on_config(data)
+        except Exception:
+            log.exception("config_handler_failed")
 
     async def publish(self, suffix: str, payload: str, *, retain: bool = False) -> None:
         """QoS 1 yayın; broker PUBACK verene kadar bekler. Bağlantı yoksa ``NotConnectedError``."""

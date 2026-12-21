@@ -122,3 +122,72 @@ export type CommandAcknowledgedMessage = {
   detail: string | null;
   at: string;
 };
+
+// Faz 4: kurallar, alarmlar, denetim. Kaynak: Alarms/Application/RuleContracts.cs, AlarmContracts.cs,
+// Identity/Application/AuthContracts.cs. Kural sözcükleri ajandaki models.Rule ile aynı (ADR-09).
+
+export const METRICS = ["battery_pct", "depth_m", "heading_deg", "speed_mps", "pos_x", "pos_y", "temp_c"] as const;
+export const OPERATORS = ["<", "<=", ">", ">=", "=="] as const;
+export const SEVERITIES = ["info", "warning", "critical"] as const;
+export const SAFE_ACTIONS = ["stop", "surface"] as const;
+
+export type Metric = (typeof METRICS)[number];
+export type Operator = (typeof OPERATORS)[number];
+export type Severity = (typeof SEVERITIES)[number];
+
+export type RuleAction = { type: "raise_alarm" } | { type: "safe_action"; action: (typeof SAFE_ACTIONS)[number] };
+
+export type Rule = {
+  id: string;
+  metric: Metric;
+  op: Operator;
+  threshold: number;
+  forSeconds: number;
+  cooldownSeconds: number;
+  severity: Severity;
+  actions: RuleAction[];
+  enabled: boolean;
+  updatedAt: string;
+};
+
+/** POST/PUT gövdesi; `id` yalnız oluşturmada. */
+export type RuleRequest = Omit<Rule, "updatedAt">;
+
+export type RulesResponse = { configVersion: number; rules: Rule[] };
+
+export type RuleChange = { rule: Rule | null; configVersion: number };
+
+export type AlarmState = "raised" | "acknowledged" | "cleared";
+
+/** `raisedAt` araçta koşulun gerçekleştiği an, `receivedAt` sunucuya ulaştığı an (FR-11). */
+export type Alarm = {
+  alarmId: string;
+  vehicleId: string;
+  ruleId: string;
+  severity: Severity;
+  metric: Metric;
+  op: Operator;
+  value: number;
+  threshold: number;
+  actions: string[];
+  state: AlarmState;
+  raisedAt: string;
+  receivedAt: string;
+  acknowledgedBy: string | null;
+  acknowledgedAt: string | null;
+  clearedAt: string | null;
+  clearReason: string | null;
+};
+
+/** SignalR `AlarmRaised` / `AlarmCleared` / `AlarmAcknowledged` (fleet grubu); yalnız sorguları tazelemek için. */
+export type AlarmLiveMessage = { alarmId: string; vehicleId: string };
+
+export type AuditEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+  payload: unknown;
+  correlationId: string | null;
+};

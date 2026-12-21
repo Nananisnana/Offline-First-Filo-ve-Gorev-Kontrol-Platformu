@@ -27,13 +27,13 @@ import re
 import subprocess
 import sys
 import time
-import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import psycopg
 from check_integrity import REPO_ROOT, IntegrityReport, check, default_dsn, print_report
+from fleet_api import Api
 
 NFR_OFFLINE_DETECT_S = 10.0
 NFR_DRAIN_S = 30.0
@@ -50,47 +50,27 @@ def docker(*args: str) -> str:
     return subprocess.run(["docker", *args], check=True, capture_output=True, text=True).stdout
 
 
-def api_get(api: str, path: str) -> Any:
-    with urllib.request.urlopen(f"{api}{path}", timeout=5) as res:
-        return json.load(res)
-
-
-def api_ok(api: str, path: str) -> bool:
-    with urllib.request.urlopen(f"{api}{path}", timeout=5) as res:
-        return bool(res.status == 200)
-
-
-def api_post(api: str, path: str, body: dict[str, Any]) -> Any:
-    req = urllib.request.Request(
-        f"{api}{path}",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=5) as res:
-        return json.load(res)
-
-
-def send_ping(api: str, vehicle_id: str, ttl_s: int) -> str:
+def send_ping(api: Api, vehicle_id: str, ttl_s: int) -> str:
     body = {"type": "agent.ping", "ttlSeconds": ttl_s}
-    return str(api_post(api, f"/api/vehicles/{vehicle_id}/commands", body)["cmdId"])
+    return str(api.post(f"/api/vehicles/{vehicle_id}/commands", body)["cmdId"])
 
 
-def command(api: str, vehicle_id: str, cmd_id: str) -> dict[str, Any]:
-    for c in api_get(api, f"/api/vehicles/{vehicle_id}/commands?limit=200"):
+def command(api: Api, vehicle_id: str, cmd_id: str) -> dict[str, Any]:
+    for c in api.get(f"/api/vehicles/{vehicle_id}/commands?limit=200"):
         if c["cmdId"] == cmd_id:
             return dict(c)
     raise LookupError(f"komut bulunamadı: {cmd_id}")
 
 
-def vehicle(api: str, vehicle_id: str) -> dict[str, Any]:
-    result: dict[str, Any] = api_get(api, f"/api/vehicles/{vehicle_id}")
+def vehicle(api: Api, vehicle_id: str) -> dict[str, Any]:
+    result: dict[str, Any] = api.get(f"/api/vehicles/{vehicle_id}")
     return result
 
 
 def wait_until(what: str, predicate: Any, timeout_s: float, interval_s: float = 0.25) -> float:
     """Koşul doğru olana kadar yoklar; geçen süreyi döner. Zaman aşımında hata verir."""
     start = time.monotonic()
+    last: Exception | None = None
     while True:
         try:
             if predicate():
@@ -192,8 +172,10 @@ def main(argv: list[str] | None = None) -> int:
     log(f"Araç {args.vehicle} ({container}), {rate_hz} Hz, kesinti {args.outage_s:.0f} sn")
 
     # 1. Ön koşul
-    wait_until("kontrol düzlemi hazır", lambda: api_ok(args.api, "/health/ready"), 120)
-    wait_until("araç çevrimiçi", lambda: vehicle(args.api, args.vehicle)["online"], 120)
+    api = Api(args.api)
+    wait_until("kontrol düzlemi hazır", api.ready, 120)
+    api = api.login("operator")  # komut göndermek operatör ister (FR-01)
+    wait_until("araç çevrimiçi", lambda: vehicle(api, args.vehicle)["online"], 120)
     with psycopg.connect(dsn, autocommit=True) as conn:
         wait_until(
             "araçtan yeni örnek geliyor",
@@ -211,12 +193,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             # 3. Panel çevrimdışı görene kadar
             offline_s = wait_until(
-                "çevrimdışı tespiti", lambda: not vehicle(args.api, args.vehicle)["online"], 60, 0.2
+                "çevrimdışı tespiti", lambda: not vehicle(api, args.vehicle)["online"], 60, 0.2
             )
             log(f"Çevrimdışı görüldü: {offline_s:.1f} sn")
             # Komut adımı: araç çevrimdışıyken bir kısa, bir uzun ömürlü komut
-            short_cmd = send_ping(args.api, args.vehicle, SHORT_TTL_S)
-            long_cmd = send_ping(args.api, args.vehicle, int(args.outage_s) + 300)
+            short_cmd = send_ping(api, args.vehicle, SHORT_TTL_S)
+            long_cmd = send_ping(api, args.vehicle, int(args.outage_s) + 300)
             log(f"Çevrimdışı araca komut: kısa {short_cmd} ({SHORT_TTL_S} sn), uzun {long_cmd}")
             remaining = args.outage_s - (datetime.now(UTC) - t0).total_seconds()
             if remaining > 0:
@@ -228,16 +210,13 @@ def main(argv: list[str] | None = None) -> int:
             docker("network", "connect", args.network, container)
             log("Ağ geri geldi")
 
-        reconnect_s = wait_until(
-            "yeniden çevrimiçi", lambda: vehicle(args.api, args.vehicle)["online"], 180, 0.2
-        )
+        reconnect_s = wait_until("yeniden çevrimiçi", lambda: vehicle(api, args.vehicle)["online"], 180, 0.2)
         log(f"Yeniden çevrimiçi: {reconnect_s:.1f} sn (ajanın üstel bekleme süresi dahil)")
         wait_until("kuyruk boşaldı", lambda: drained(conn, args.vehicle, t0, t1), 180, 0.5)
         wait_until(
             "komutlar sonuçlandı",
             lambda: all(
-                command(args.api, args.vehicle, c)["status"] not in OPEN_STATUSES
-                for c in (short_cmd, long_cmd)
+                command(api, args.vehicle, c)["status"] not in OPEN_STATUSES for c in (short_cmd, long_cmd)
             ),
             60,
             0.5,
@@ -265,8 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     drain_s = (
         round(max(0.0, (last_rx - connected_at).total_seconds()), 2) if last_rx and connected_at else None
     )
-    short = command(args.api, args.vehicle, short_cmd)
-    long = command(args.api, args.vehicle, long_cmd)
+    short = command(api, args.vehicle, short_cmd)
+    long = command(api, args.vehicle, long_cmd)
     ran = {e.get("cmd_id") for e in events if e.get("event") in {"command_executed", "command_failed"}}
     agent_saw_expired = any(
         e.get("event") == "command_expired" and e.get("cmd_id") == short_cmd for e in events

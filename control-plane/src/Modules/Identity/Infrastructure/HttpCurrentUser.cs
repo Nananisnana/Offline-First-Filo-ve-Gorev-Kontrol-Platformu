@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Http;
 namespace FleetControl.Modules.Identity.Infrastructure;
 
 /// <summary>
-/// İsteği yapan kullanıcı, isteğin kimlik bilgisinden (claims) okunur. Faz 4'te JWT doğrulaması
-/// eklenince claims dolar; o zamana kadar istekler anonimdir ve <see cref="ICurrentUser.Email"/> boştur.
+/// İsteği yapan kullanıcı, doğrulanmış JWT'nin claim'lerinden okunur (<c>sub</c>, <c>email</c>, <c>role</c>).
+/// İstek dışı bağlamda (MQTT işleyicisi, arka plan servisi) kullanıcı yoktur ve değerler boştur.
 /// </summary>
 internal sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {

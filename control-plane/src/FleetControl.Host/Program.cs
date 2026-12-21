@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using FleetControl.Contracts.Alarms;
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Missions;
 using FleetControl.Host.Composition;
@@ -14,6 +15,7 @@ using FleetControl.SharedKernel.Hosting;
 using FleetControl.SharedKernel.Live;
 using FleetControl.SharedKernel.Time;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -40,6 +42,9 @@ builder.Services.AddSingleton<ILivePush, SignalRLivePush>();
 builder.Services.AddScoped<IEventHandler<VehiclePresenceChanged>, LiveEventForwarder>();
 builder.Services.AddScoped<IEventHandler<MissionStateChanged>, LiveEventForwarder>();
 builder.Services.AddScoped<IEventHandler<CommandAcknowledged>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<AlarmRaised>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<AlarmCleared>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<AlarmAcknowledged>, LiveEventForwarder>();
 builder.Services.AddFleetDatabase(builder.Configuration);
 var health = builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
@@ -63,7 +68,21 @@ foreach (var module in ModuleCatalog.All)
 
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(o =>
+{
+    // Swagger arayüzündeki "Authorize" düğmesi: POST /api/auth/login yanıtındaki jeton yapıştırılır.
+    o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "POST /api/auth/login yanıtındaki token",
+    });
+    o.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
+    });
+});
 
 var app = builder.Build();
 
@@ -75,20 +94,24 @@ app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
+// API belgesi herkese açık (uçların kendisi değil); yetki ara katmanından önce gelmeli, yoksa varsayılan politika 401 verir.
 app.UseSwagger();
 app.UseSwaggerUI();
+// Kimlik doğrulama ve yetki (ADR-11): JWT + üç rol. Politikalar Identity modülünde; işaretsiz uçlar en az viewer ister.
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<FleetHub>(FleetHub.Path);
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 app.MapGet("/api/system/info", (InstanceOptions inst) => Results.Ok(new
 {
     mode = inst.Mode.ToString().ToLowerInvariant(),
     instanceId = inst.InstanceId,
     version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
     modules = ModuleCatalog.All.Select(m => m.Name),
-}));
+})).AllowAnonymous();
 
 await app.RunAsync();
 

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,7 +28,7 @@ from typing import Any
 import aiosqlite
 import structlog
 
-from fleet_agent.models import CommandAck, EventRecord, SampleRecord, TelemetrySample
+from fleet_agent.models import AgentEvent, CommandAck, EventRecord, SampleRecord, TelemetrySample
 
 log = structlog.get_logger("outbox")
 
@@ -185,8 +185,20 @@ class Outbox:
     ) -> EventRecord:
         return await asyncio.shield(self._add_event(event_type, data, occurred_at))
 
+    async def add_events(
+        self, events: Sequence[AgentEvent], *, kv: Mapping[str, str] | None = None
+    ) -> list[EventRecord]:
+        """Olayları (kendi ``eventId`` ve ``occurredAt`` değerleriyle) ve isteğe bağlı ``kv``
+        kayıtlarını tek işlemde yazar. Kural motoru alarm olayıyla kural durumunu birlikte saklar."""
+        return await asyncio.shield(self._add_events(list(events), dict(kv or {})))
+
     async def add_cmd_ack(self, ack: CommandAck) -> None:
         await asyncio.shield(self._add_cmd_ack(ack))
+
+    async def get_kv(self, key: str) -> str | None:
+        async with self._lock, self.db.execute("SELECT value FROM kv WHERE key = ?", (key,)) as cur:
+            row = await cur.fetchone()
+        return None if row is None else str(row[0])
 
     async def _add_sample(self, sample: TelemetrySample) -> SampleRecord:
         async with self._lock:
@@ -223,6 +235,30 @@ class Outbox:
             self._pending[KIND_EVENT] += 1
         self.changed.set()
         return record
+
+    async def _add_events(self, events: list[AgentEvent], kv: dict[str, str]) -> list[EventRecord]:
+        async with self._lock:
+            seq = self._event_seq
+            records: list[EventRecord] = []
+            try:
+                for event in events:
+                    seq += 1
+                    record = EventRecord(seq=seq, **event.model_dump())
+                    await self._insert(KIND_EVENT, record.to_json())
+                    records.append(record)
+                if records:
+                    await self._set_counter("event_seq", seq)
+                for key, value in kv.items():
+                    await self._set_kv(key, value)
+                await self.db.commit()
+            except BaseException:
+                await self._rollback()
+                raise
+            self._event_seq = seq
+            self._pending[KIND_EVENT] += len(records)
+        if records:
+            self.changed.set()
+        return records
 
     async def _add_cmd_ack(self, ack: CommandAck, *, record: bool = False) -> None:
         async with self._lock:
@@ -390,7 +426,10 @@ class Outbox:
         return int(row[0]) if row else 0
 
     async def _set_counter(self, key: str, value: int) -> None:
+        await self._set_kv(key, str(value))
+
+    async def _set_kv(self, key: str, value: str) -> None:
         await self.db.execute(
             "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, str(value)),
+            (key, value),
         )

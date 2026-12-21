@@ -4,7 +4,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 
 **Ana iddia:** Araç ile istasyon arasındaki bağlantı kesildiğinde araç çalışmaya ve veri biriktirmeye devam eder; bağlantı gelince veri kayıpsız ve kopyasız aktarılır.
 
-> Durum: **Faz 3 (görevler)** tamamlandı: panelden çizilen görev araca atanır, araç havuz planında rotayı izler, görev olay kaydından (event sourcing) tekrar oynatılır; komutlar geçerlilik süresi ve tekrar denetimiyle teslim edilir, çevrimdışıyken süresi dolan komut yürütülmez. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
+> Durum: **Faz 4 (kurallar + alarmlar + kimlik)** tamamlandı: operatör panelden eşik kuralı tanımlar, kural araçlara kalıcı `config` mesajıyla gider ve **araçta** değerlendirilir; bağlantı kesikken oluşan alarm, bağlantı dönünce oluştuğu anın zaman damgasıyla panelde görünür ve onaylanır. Giriş gerçek (JWT, üç rol), izleyici değişiklik yapamaz (403), her değişiklik ve reddedilen erişim denetim kaydında. Faz 3'ten: görevler olay kaydından tekrar oynatılır, komutlar geçerlilik süresiyle teslim edilir. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), veri modeli [`docs/diagrams/er.md`](docs/diagrams/er.md).
 
 ## Depo düzeni
 
@@ -15,7 +15,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 | `panel/` | Next.js web paneli |
 | `sim/` | Simülasyon senaryoları ve kayıtlı telemetri |
 | `deploy/` | Mosquitto yapılandırması |
-| `tools/` | Bütünlük denetimi, partition testi, duman testi |
+| `tools/` | Bütünlük denetimi, partition testi, duman + güvenlik testi, kopukken alarm testi |
 | `docs/` | Mimari, ADR'ler, diyagramlar, ölçümler, mesaj şemaları |
 
 ## Çalıştırma
@@ -32,10 +32,13 @@ docker compose up -d --build
 
 | Adres | Ne |
 |---|---|
-| http://localhost:3000 | Panel (giriş: `operator@fleet.local`, Faz 4'e kadar parola denetlenmez) |
+| http://localhost:3000 | Panel. Kullanıcılar `admin@fleet.local`, `operator@fleet.local`, `viewer@fleet.local`; parolaları `.env`'deki `SEED_*_PASSWORD` değerleri |
+| http://localhost:3000/alarms | Alarmlar: araçta oluşma ve sunucuya ulaşma anı, gecikme, onay (operatör) |
+| http://localhost:3000/rules | Kurallar: tablo, oluşturma/düzenleme, araç başına uygulanan kural sürümü |
+| http://localhost:3000/audit | Denetim kaydı (yalnız yönetici) |
 | http://localhost:3000/vehicles/veh-01 | Araç sayfası: canlı grafikler, çevrimdışı aralık gri bant, komut paneli (dur, yüzeye çık, ping) ve komut geçmişi |
 | http://localhost:3000/missions | Görevler: liste, yeni görev (plana tıklayarak waypoint), ayrıntı (canlı konum, olay kaydı, başlat/duraklat/sürdür/iptal), bitmiş görevde tekrar oynatma |
-| http://localhost:8080/swagger | REST API |
+| http://localhost:8080/swagger | REST API ("Authorize" düğmesine `POST /api/auth/login` yanıtındaki jeton) |
 | http://localhost:8080/health/ready | Veritabanı + broker sağlık denetimi |
 
 Telemetrinin yazıldığını görmek için:
@@ -78,10 +81,32 @@ tools/.venv/bin/python tools/partition_test.py 300
 
 Panelden: **Görevler → Yeni görev** → plana dört kez tıkla → araç seç → **Oluştur ve ata** → araç kabul edince **Başlat**. Araç rotayı izler; bitince aynı sayfada kaydırıcıyla tekrar oynatılır.
 
-Aynı akışın otomatik hali (3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → ≤ 90 sn'de Completed → replay kare sayısı > 0; giriş ve alarm adımları Faz 4'te):
+Aynı akışın otomatik hali, duman testi (giriş → 3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → ≤ 90 sn'de Completed → `battery < 99` kuralı → ≤ 20 sn'de alarm → onay → kural silinince alarm temizlenir → replay kare sayısı > 0). Araçlar parolaları ortamdan ya da `.env`'den okur:
 
 ```bash
 python3 tools/smoke.py
+```
+
+## Kural ve alarm demosu (Faz 4)
+
+Panelden: **Kurallar → Yeni kural** (ör. `battery_pct < 90`, süre 5 sn) → **Kaydet**. Alttaki "Araçlarda uygulanan sürüm" birkaç saniyede yeni sürüme döner; koşulu sağlayan araçlar için **Alarmlar**'da satır belirir, menüde onay bekleyen sayısı görünür, **Onayla** ile onaylanır.
+
+Bağlantı kesikken alarm (asıl iddia): `veh-01` düşük batarya senaryosuyla başlatılır, ağı kesilir, kural araçta tetiklenir; ağ dönünce alarm panelde **araçta oluştuğu anla** görünür ("çevrimdışıyken oluştu"). Otomatik hali (~3 dk; sonuç `docs/measurements/offline-alarm-*.json`):
+
+```bash
+tools/.venv/bin/python tools/offline_alarm_test.py
+```
+
+Elle yapmak için önce aracı senaryoyla yeniden oluşturun, sonra yukarıdaki gibi ağı kesin ve ~80 sn sonra geri bağlayın:
+
+```bash
+VEH01_SCENARIO=low_battery.yaml docker compose up -d --no-build --force-recreate agent-sim-01
+```
+
+Güvenlik vakaları (NFR-3: başka aracın konusuna yazma, yanlış parola, izleyicinin 5 değişiklik ucu, anahtarsız senkron; hepsi reddedilmeli ve izi bulunmalı):
+
+```bash
+python3 tools/smoke.py --security
 ```
 
 ## Mesaj şemaları

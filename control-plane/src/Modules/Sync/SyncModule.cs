@@ -1,3 +1,4 @@
+using FleetControl.Modules.Sync.Application;
 using FleetControl.SharedKernel.Data;
 using FleetControl.SharedKernel.Modules;
 using Microsoft.Extensions.Configuration;
@@ -7,6 +8,7 @@ namespace FleetControl.Modules.Sync;
 
 /// <summary>
 /// Sync modülü (şema `sync`): Saha → bulut tek yönlü veri aktarımı (MODE=field iter, MODE=cloud kabul eder).
+/// Faz 4: senkron ucunun API anahtarı denetimi. Aktarımın kendisi Faz 6.
 /// </summary>
 public sealed class SyncModule : IModule
 {
@@ -14,6 +16,7 @@ public sealed class SyncModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSingleton<SyncApiKeys>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

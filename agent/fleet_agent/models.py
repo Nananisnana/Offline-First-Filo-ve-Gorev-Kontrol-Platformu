@@ -9,22 +9,15 @@ from __future__ import annotations
 
 import uuid
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 SCHEMA_VERSION: Literal[1] = 1
 
-METRIC_NAMES: tuple[str, ...] = (
-    "battery_pct",
-    "depth_m",
-    "heading_deg",
-    "speed_mps",
-    "pos_x",
-    "pos_y",
-    "temp_c",
-)
+MetricName = Literal["battery_pct", "depth_m", "heading_deg", "speed_mps", "pos_x", "pos_y", "temp_c"]
+METRIC_NAMES: tuple[str, ...] = get_args(MetricName)
 
 
 def new_id() -> str:
@@ -192,12 +185,18 @@ class RuleAction(WireModel):
     type: Literal["raise_alarm", "safe_action"]
     action: SafeAction | None = None
 
+    @model_validator(mode="after")
+    def _action_matches_type(self) -> RuleAction:
+        if (self.type == "safe_action") != (self.action is not None):
+            raise ValueError("action yalnız safe_action eyleminde ve orada zorunlu")
+        return self
+
 
 class Rule(WireModel):
     """Bildirimsel kural: ``metric op threshold``, ``for_seconds`` boyunca doğruysa tetiklenir (ADR-09)."""
 
-    id: str
-    metric: str
+    id: str = Field(min_length=1)
+    metric: MetricName
     op: Operator
     threshold: float
     for_seconds: int = Field(default=0, ge=0)
@@ -207,9 +206,12 @@ class Rule(WireModel):
 
 
 class ConfigMessage(WireModel):
-    """``fleet/{vehicleId}/config`` (retained): kurallar + örnekleme aralığı + sürüm."""
+    """``fleet/{vehicleId}/config`` (retained): kurallar + örnekleme aralığı + sürüm.
+
+    ``sample_interval_s`` boşsa araç kendi ayarını (``SAMPLE_INTERVAL_S``) korur.
+    """
 
     v: Literal[1] = SCHEMA_VERSION
     config_version: int = Field(ge=0)
-    sample_interval_s: float = Field(default=1.0, gt=0)
+    sample_interval_s: float | None = Field(default=None, gt=0)
     rules: list[Rule] = Field(default_factory=list)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import MissionStateBadge from "@/components/MissionStateBadge";
 import RequireSession from "@/components/RequireSession";
+import { canChange, useSession } from "@/lib/session";
 import { apiGet } from "@/lib/api";
 import { ALL_STATES, progress, reachedCount, STATE_LABELS } from "@/lib/missions";
 import type { Mission, MissionState } from "@/lib/types";
@@ -13,6 +14,7 @@ const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-
 
 // Liste SignalR MissionStateChanged ile tazelenir (fleetHub → ["missions"] geçersiz kılınır).
 function MissionList() {
+  const role = useSession()?.role;
   const [state, setState] = useState<MissionState | "">("");
   const missions = useQuery({
     queryKey: ["missions", state],
@@ -40,12 +42,14 @@ function MissionList() {
             ))}
           </select>
         </label>
-        <Link
-          href="/missions/new"
-          className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
-        >
-          Yeni görev
-        </Link>
+        {canChange(role) && (
+          <Link
+            href="/missions/new"
+            className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
+          >
+            Yeni görev
+          </Link>
+        )}
       </div>
       <table className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
         <thead className="bg-slate-50 text-left text-slate-500">
