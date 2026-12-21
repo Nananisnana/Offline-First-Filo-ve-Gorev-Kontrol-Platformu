@@ -144,6 +144,25 @@ flowchart LR
 
 Veri modeli: [`diagrams/er.md`](diagrams/er.md).
 
+## İkinci araç türü (Faz 5, ADR-08)
+
+`ReplayAdapter` yalnız `TelemetrySource`'u gerçekler. Yetenek listesi gerçeklenen arayüzlerden türediği için `rep-01` kendini `["telemetry"]` olarak bildirir; bundan sonrası mevcut koddur:
+
+```mermaid
+flowchart LR
+  REG["AdapterRegistry<br/>ADAPTER=replay"] --> RA[ReplayAdapter]
+  RA -. "isinstance" .-> CAP["capabilities = [telemetry]"]
+  CAP --> ST["state mesajı"] --> FL["Fleet: vehicles.capabilities"]
+  FL --> AS{"Görev ataması"}
+  AS -- "mission yok" --> C409["409 Araç görev yürütemez"]
+  OP["Operatör: vehicle.surface"] --> CMD["fleet/rep-01/cmd"] --> EX["CommandExecutor<br/>isinstance(vehicle, requires)"]
+  EX -- "SafeActionExecutor değil" --> ACK["cmd-ack: rejected / unsupported"]
+```
+
+Değişen dosyalar yalnız `adapters/`, `sim/recordings/`, compose ve testler (NFR-2). Sınıf yapısı: [CD-2](diagrams/cd2-agent.svg).
+
+Modül sınırının iki savunma hattı (NFR-5): (1) modüller birbirine proje referansı vermez, iç tipe erişen kod derlenmez; (2) referans eklenirse NetArchTest A1 bağımlılığı IL'de bulur ve test kırmızıya döner. İki hat için birer demo dalı var (`demo/boundary-violation`, `demo/boundary-violation-archtest`).
+
 ## Mesaj sözleşmesi
 
 Şemaların tek kaynağı ajandaki pydantic modelleri (`fleet_agent/models.py`). `python -m fleet_agent.schemas.export` → [`schemas/`](schemas/) (konu başına bir JSON Schema dosyası, `$ref`'siz, kendi içinde yeterli). İki test ayrışmayı yakalar:

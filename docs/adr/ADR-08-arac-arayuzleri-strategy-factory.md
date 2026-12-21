@@ -1,7 +1,7 @@
 # ADR-08 — Araç arayüzleri: üç küçük arayüz + Strategy + Factory
 
 - **Tür:** Tasarım
-- **Durum:** Kabul edildi (arayüzler Faz 0'da, kullanımları Faz 1 ve Faz 3'te)
+- **Durum:** Kabul edildi (arayüzler Faz 0'da, kullanımları Faz 1 ve Faz 3'te, ikinci gerçekleme Faz 5'te)
 - **Tarih:** 2026-12-21
 
 ## Bağlam
@@ -42,3 +42,7 @@ OCP, LSP, ISP, DIP; değiştirilebilirlik.
 ## Ne değişirse yeniden ele alınır
 
 Gerçek donanımın bu üç arayüze sığmayan bir davranışı (ör. kamera akışı) → dördüncü küçük arayüz.
+
+## Doğrulama (Faz 5, 21 Aralık 2026)
+
+İkinci gerçekleme `ReplayAdapter` tek commit'te eklendi (`d5c4cb5`). Değişen dosyalar: `adapters/replay.py`, `adapters/registry.py` (bir satır), `sim/recordings/`, `docker-compose.yml` (profil `replay`) ve testler. Çekirdekte, sunucuda ve panelde 0 dosya (NFR-2). Sözleşme testleri değişmeden `replay` için de koştu. Yalnız `TelemetrySource`'u gerçeklediği için yetenek listesi `["telemetry"]`; görev ataması sunucuda 409, acil komut araçta `rejected/unsupported` (duman testinde ölçüldü). Kanıt: [`docs/measurements/faz5-replay-diff-stat.png`](../measurements/faz5-replay-diff-stat.png).

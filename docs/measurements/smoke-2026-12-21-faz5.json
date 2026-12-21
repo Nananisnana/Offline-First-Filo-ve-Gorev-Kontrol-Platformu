@@ -1,0 +1,47 @@
+{
+  "mission_id": "6a597ca9-1e0b-484c-80ad-35dcf18703ed",
+  "vehicle": "veh-01",
+  "steps": {
+    "login": "operator@fleet.local",
+    "vehicles_online_s": 0.0,
+    "accept_s": 0.5,
+    "complete_s": 16.6,
+    "rule_id": "smoke-083425",
+    "config_applied_s": 0.5,
+    "alarm_s": 0.5,
+    "alarm_vehicle": "veh-01",
+    "alarm_raised_at": "2026-12-21T08:34:25.593+00:00",
+    "alarm_received_at": "2026-12-21T08:34:25.601929+00:00",
+    "alarm_clear_reason": "rule_removed",
+    "replay_vehicle": "rep-01",
+    "replay_capabilities": [
+      "telemetry"
+    ],
+    "replay_assign_status": 409,
+    "replay_command": "rejected/unsupported",
+    "replay_frames": 115,
+    "replay_events": 9,
+    "waypoints_reached": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "path_m": 17.6,
+    "mission_version": 9
+  },
+  "checks": {
+    "vehicles_online": true,
+    "completed_le_90s": true,
+    "all_waypoints": true,
+    "replay_frames_gt_0": true,
+    "vehicle_moved": true,
+    "alarm_le_20s": true,
+    "alarm_acknowledged": true,
+    "alarm_cleared_on_rule_delete": true,
+    "replay_only_telemetry": true,
+    "replay_assign_409": true,
+    "replay_command_unsupported": true
+  },
+  "passed": true
+}

@@ -1,0 +1,264 @@
+@startuml cd2-agent
+' CD-2: Ajan sınıf diyagramı (plan 8.1). Kaynak: agent/fleet_agent
+' Çıktı (Graphviz gerekir; SVG/PNG repoda): java -jar plantuml.jar -tsvg docs/diagrams/cd2-agent.puml
+' Koda karşı denetim: python tools/check_diagrams.py
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam package {
+  BorderColor #94A3B8
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+set separator none
+title CD-2 — Araç ajanı (fleet_agent)
+
+package "fleet_agent (çekirdek)" {
+  class AgentRuntime <<bileşim kökü>> {
+    + settings : AgentSettings
+    + source : TelemetrySource
+    + capabilities : list[str]
+    + current_state() : StateMessage
+    + run() : None
+  }
+  class Sampler {
+    + interval_s : float
+    + samples_taken : int
+    + tick() : TelemetrySample
+    + set_interval(interval_s : float) : None
+    + run() : None
+  }
+  class Outbox <<SQLite>> {
+    + path : Path
+    + telemetry_cap : int
+    + dropped_total : int
+    + last_telemetry_seq : int {readOnly}
+    + pending_count : int {readOnly}
+    + open() : None
+    + add_sample(sample : TelemetrySample) : SampleRecord
+    + add_events(events : list[AgentEvent], kv : dict) : list[EventRecord]
+    + add_cmd_ack(ack : CommandAck) : None
+    + next_batch(after_priority : int, after_telemetry : int) : Batch | None
+    + processed_command(cmd_id : str) : CommandAck | None
+    + purge_acked() : int
+  }
+  class Uplink <<MQTT>> {
+    + vehicle_id : str
+    + connected : asyncio.Event
+    + run() : None
+    + publish(suffix : str, payload : str, retain : bool) : None
+    + publish_state() : None
+  }
+  class Drainer {
+    + max_inflight : int
+    + messages_sent : int
+    + run() : None
+    + drain_session() : None
+  }
+  class EventPump {
+    + pumped : int
+    + run() : None
+  }
+  class ConfigSync {
+    + version : int
+    + restore() : None
+    + handle(payload : bytes | str) : bool
+  }
+}
+
+package "fleet_agent.ports" {
+  interface TelemetrySource <<abstract>> {
+    + name : str
+    + {abstract} start() : None
+    + {abstract} stop() : None
+    + {abstract} read_sample() : TelemetrySample
+  }
+  interface MissionExecutor <<abstract>> {
+    + events : asyncio.Queue[AgentEvent]
+    + {abstract} mission_summary() : MissionSummary | None
+    + {abstract} load_mission(mission : MissionSpec) : None
+    + {abstract} start_mission() : None
+    + {abstract} pause_mission() : None
+    + {abstract} resume_mission() : None
+    + {abstract} abort_mission(reason : str) : None
+  }
+  interface SafeActionExecutor <<abstract>> {
+    + {abstract} safe_action(action : SafeAction) : None
+  }
+}
+
+package "fleet_agent.adapters" {
+  class AdapterRegistry <<Factory>> {
+    + {static} names() : list[str]
+    + {static} create(name : str, settings : AgentSettings) : TelemetrySource
+  }
+  class SimAdapter {
+    + name : str = "sim"
+    + scenario : Scenario
+    + model : VehicleModel
+    + {static} from_settings(settings : AgentSettings) : SimAdapter
+  }
+  class ReplayAdapter {
+    + name : str = "replay"
+    + duration_s : float
+    + {static} from_settings(settings : AgentSettings) : ReplayAdapter
+    + row_at(elapsed_s : float) : RecordedRow
+  }
+}
+
+package "fleet_agent.commands" {
+  abstract class Command {
+    + {static} type : str
+    + {static} requires : type
+    + envelope : CommandEnvelope
+    + cmd_id : str {readOnly}
+    + validate(args : dict) : None
+    + {abstract} execute(vehicle : object) : str | None
+  }
+  class CommandFactory <<Factory>> {
+    + {static} types() : list[str]
+    + {static} from_envelope(envelope : CommandEnvelope) : Command
+  }
+  class CommandExecutor <<Invoker>> {
+    + vehicle : object
+    + vehicle_id : str
+    + handle(env : CommandEnvelope) : CommandAck
+  }
+  abstract class MissionCommand {
+    + mission_id : str
+  }
+  abstract class SafeActionCommand {
+    + {static} action : SafeAction
+  }
+  class MissionAssignCommand
+  class MissionStartCommand
+  class MissionPauseCommand
+  class MissionResumeCommand
+  class MissionAbortCommand
+  class VehicleStopCommand
+  class VehicleSurfaceCommand
+  class AgentPingCommand
+}
+
+package "fleet_agent.rules" {
+  class RuleEngine {
+    + rules : list[Rule] {readOnly}
+    + load(rules : Iterable[Rule], now_ms : int) : list[AgentEvent]
+    + evaluate(sample : TelemetrySample) : RuleOutcome
+    + snapshot() : dict
+    + restore(snapshot : Mapping) : None
+  }
+  class RuleRunner {
+    + alarms_raised : int
+    + on_sample(sample : TelemetrySample) : None
+  }
+  class Rule <<veri>> {
+    + id : str
+    + metric : MetricName
+    + op : Operator
+    + threshold : float
+    + for_seconds : int
+    + cooldown_seconds : int
+    + severity : str
+    + actions : list[RuleAction]
+  }
+  class RuleState {
+    + true_since : int | None
+    + alarm_id : str | None
+    + last_triggered_at : int | None
+  }
+  class OPERATORS <<dict[str, Comparison]>> {
+    "<", "<=", ">", ">=", "=="
+  }
+}
+
+' --- Bileşim: runtime bileşenlerin ömrüne sahip ---
+AgentRuntime *-- "1" Sampler
+AgentRuntime *-- "1" Outbox
+AgentRuntime *-- "1" Uplink
+AgentRuntime *-- "1" Drainer
+AgentRuntime *-- "1" CommandExecutor
+AgentRuntime *-- "1" ConfigSync
+AgentRuntime *-- "1" RuleEngine
+AgentRuntime *-- "1" RuleRunner
+AgentRuntime *-- "0..1" EventPump : yalnız MissionExecutor ise
+AgentRuntime --> "1" TelemetrySource : source
+AgentRuntime ..> AdapterRegistry : create(settings.adapter)
+
+' --- Veri akışı (ADR-05): herkes outbox'a yazar, yalnız Drainer okur ---
+Sampler "1" --> "1" TelemetrySource : okur >
+Sampler --> "1" Outbox : add_sample >
+EventPump --> "1" Outbox : add_events >
+Drainer --> "1" Outbox : next_batch >
+Drainer --> "1" Uplink : publish >
+Uplink ..> CommandExecutor : cmd >
+Uplink ..> ConfigSync : config >
+CommandExecutor --> "1" Outbox : add_cmd_ack >
+ConfigSync --> "1" RuleEngine : load >
+
+' --- Strategy + ISP: üç küçük arayüz ---
+SimAdapter ..|> TelemetrySource
+SimAdapter ..|> MissionExecutor
+SimAdapter ..|> SafeActionExecutor
+ReplayAdapter ..|> TelemetrySource
+AdapterRegistry ..> SimAdapter : <<create>>
+AdapterRegistry ..> ReplayAdapter : <<create>>
+
+' --- Command deseni ---
+Command <|-- MissionCommand
+Command <|-- SafeActionCommand
+Command <|-- AgentPingCommand
+MissionCommand <|-- MissionAssignCommand
+MissionCommand <|-- MissionStartCommand
+MissionCommand <|-- MissionPauseCommand
+MissionCommand <|-- MissionResumeCommand
+MissionCommand <|-- MissionAbortCommand
+SafeActionCommand <|-- VehicleStopCommand
+SafeActionCommand <|-- VehicleSurfaceCommand
+CommandFactory ..> Command : <<create>>
+CommandExecutor ..> CommandFactory : from_envelope
+CommandExecutor --> "0..*" Command : yürütür >
+MissionCommand ..> MissionExecutor : alıcı
+SafeActionCommand ..> SafeActionExecutor : alıcı
+
+' --- Kurallar (ADR-09) ---
+RuleEngine o-- "0..*" Rule
+RuleEngine *-- "0..*" RuleState : kural başına
+RuleEngine ..> OPERATORS : işleç seçimi
+RuleRunner --> "1" RuleEngine
+RuleRunner --> "1" Outbox : add_events >
+RuleRunner --> "0..1" SafeActionExecutor : güvenli eylem
+
+' Yerleşim: çekirdek üstte, kurallar ve adaptörler ortada, komutlar altta (A4'e sığsın diye)
+Outbox -[hidden]down- Command
+ConfigSync -[hidden]down- CommandFactory
+RuleEngine -[hidden]down- AdapterRegistry
+
+note right of AdapterRegistry
+  **Factory**: adaptör adından üretilir.
+  Yeni araç türü = yeni sınıf + sözlükte
+  bir satır (OCP, NFR-2).
+end note
+note bottom of TelemetrySource
+  **Strategy**: Sampler hangi araçtan
+  örnek aldığını bilmez.
+  ReplayAdapter yalnız bunu gerçekler (ISP);
+  "desteklenmiyor" istisnası yoktur (LSP).
+end note
+note left of CommandExecutor
+  **Command**: tekrar → süre → yetenek
+  denetimi, sonra execute(); onay outbox'a.
+end note
+note right of OPERATORS
+  **Strategy** (ikinci kullanım):
+  işleç veriyle seçilir.
+end note
+@enduml

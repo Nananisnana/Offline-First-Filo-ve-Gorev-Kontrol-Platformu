@@ -271,3 +271,65 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *İzleyici API'yi doğrudan çağırırsa?* 403 + `access.denied` (aktör, hedef, gerekli rol). Panel düğmeleri yalnız görünüm; ölçümdeki 5 vaka doğrudan REST ile yapıldı.
 - *JWT çalınırsa?* 8 saat boyunca o kullanıcı adına işlem yapılabilir (TD-19); denetim kaydı kimin adına yapıldığını gösterir ama çalınmayı ayırt edemez. TLS yok (TD-02); jeton localStorage'da (TD-07).
 - *Parolalar nerede?* Kodda değil: `.env` (repoda yalnız `.env.example`). Veritabanında PBKDF2 özeti. Tohumlayıcı `.env`'deki parola değişince özeti günceller.
+
+## Faz 5 — İkinci adaptör + mimari kanıtlar (21 Aralık 2026)
+
+**Ne yaptık**
+
+- `ReplayAdapter` (`agent/fleet_agent/adapters/replay.py`): kayıtlı CSV telemetriyi (`sim/recordings/pool_run_01.csv`, 198 satır, 1 Hz) döngü halinde oynatır. Yalnız `TelemetrySource`'u gerçekler; yetenek listesi bundan `["telemetry"]` olarak türer. Oynatma zamana bağlıdır (örnekleme aralığından bağımsız), zaman damgası oynatma anının saatidir ve kesin artar. CSV açılışta doğrulanır: başlık, sütun sayısı, sayılar, sonluluk, kesin artan `t_offset_s`.
+- **Tek, ayrı commit** (`d5c4cb5`): `adapters/replay.py`, registry'de tek satır, kayıt dosyası ve açıklaması, compose'da `agent-replay-01` (profil `replay`, araç `rep-01`), oynatıcıya özgü 12 test. Çekirdekte, sunucuda ve panelde değişen dosya yok.
+- Panel: komut düğmeleri aracın yeteneğine göre (`rep-01`'de yalnız Ping, "acil eylem desteklemiyor" notu). Görev atama listesi zaten yalnız `mission` yetenekli araçları gösteriyordu.
+- `smoke.py`: `rep-01` çevrimiçiyse yetenek `[telemetry]`, görev ataması 409, `vehicle.surface` → `rejected/unsupported` denetlenir. CI `e2e` işi `--profile replay` ile 4 araçla koşar; bütünlük denetimi `rep-01`'i de kapsar.
+- Mimari ihlal kanıtı (NFR-5), ana dala birleştirilmeyen iki dal:
+  - `demo/boundary-violation` (`7660e44`, tek satır): Missions, Fleet'in iç `FleetDbContext`'ini kullanıyor → derleme hatası CS0234 (modüller arası proje referansı yok).
+  - `demo/boundary-violation-archtest` (`a814770`): derleyici proje referansı eklenerek susturuldu, Missions Contracts yerine Fleet'in `IFleetQueries`'ini kullanıyor → derleme yeşil, mimari test A1 kırmızı ve ihlal eden tipi adıyla gösteriyor (`MissionService`).
+- CD-2 (ajan sınıf diyagramı) taslağı: [`docs/diagrams/cd2-agent.puml`](diagrams/cd2-agent.puml) (SVG + PNG). Bu diyagramdan itibaren yerleşim Graphviz ile yapılıyor (CD-2'nin boyutunda smetana okunaksız bir yerleşim verdi).
+- Testler: ajan 130 (Faz 4'te 114; 12 oynatıcı testi + sözleşme takımının `replay` için kendiliğinden koşan 4 testi). .NET 215 (değişmedi).
+
+**Bitti ölçütü**
+
+- *`git diff --stat`: `adapters/`, `sim/recordings/`, compose ve testler dışında 0 dosya (NFR-2).* [Ekran görüntüsü](measurements/faz5-replay-diff-stat.png):
+
+  ```
+  agent/fleet_agent/adapters/registry.py      |   2 +
+  agent/fleet_agent/adapters/replay.py        | 126 ++++++++++++++++++
+  agent/tests/adapters/test_replay_adapter.py |  95 +++++++++++++
+  docker-compose.yml                          |  16 +++
+  sim/recordings/.gitkeep                     |   0
+  sim/recordings/README.md                    |  21 +++
+  sim/recordings/pool_run_01.csv              | 199 ++++++++++++++++++++++++++++
+  ```
+
+  Sözleşme testleri (`tests/adapters/test_contract.py`) değişmeden `replay` için de koştu ve geçti (`TelemetrySource` takımının 4 testi; `MissionExecutor` ve `SafeActionExecutor` takımları ona uygulanmaz çünkü o arayüzleri gerçeklemiyor).
+- *`rep-01` panelde görünür:* [filo](measurements/faz5-filo-rep01.png) (havuz planının doğu yarısında, "replay · telemetry"), [araç sayfası](measurements/faz5-rep01-arac.png) (yalnız Ping; reddedilen `vehicle.surface` komutu "unsupported"). Duman testi 4 araçla geçti: [`smoke-2026-12-21-faz5.json`](measurements/smoke-2026-12-21-faz5.json) (`replay_only_telemetry`, `replay_assign_409`, `replay_command_unsupported` dahil 11/11). `check_integrity --vehicle rep-01`: "gönderilen = saklanan".
+- *İhlal ekran görüntüsü `docs/` altında:* [derleyici (CS0234)](measurements/faz5-ihlal-derleme.png), [mimari test A1](measurements/faz5-ihlal-mimari-test.png). Görüntüler bu oturumdaki yerel `dotnet build` / `dotnet test` çıktısıdır. Dallar GitHub'a itilince CI'ın `control-plane` işi aynı adımlarda kırmızıya döner; o bağlantı rapora eklenecek.
+
+**Neden böyle**
+
+- *Kayıt oynatıcı neden görev arayüzünü hiç almıyor, "desteklenmiyor" fırlatsa olmaz mıydı?* Fırlatsaydı `MissionExecutor` sözleşmesini bozan bir alt tür olurdu (LSP) ve çekirdek her çağrıda istisna beklemek zorunda kalırdı. Gereksiz metotları gerçeklemeye zorlanmak ISP ihlali. Arayüzü almayınca yetenek listesi kendiliğinden doğru çıkıyor, komut yürütücü komutu çalıştırmadan reddediyor, sunucu atamayı 409 ile durduruyor. Bunların hepsi Faz 0-3'te yazılmış koddu; Faz 5'te hiçbiri değişmedi.
+- *Neden zamana bağlı oynatma?* Örnekleme aralığı yapılandırmadan (ya da `config` mesajından) değişebilir. Satır satır oynatsaydık aralık değişince kayıt hızlanır ya da yavaşlardı. Zaman damgası şimdiki saat çünkü sunucu ve panel örneği "şimdi" olarak görüyor; kayıttaki saat 2026'da anlamsız.
+- *Kayıt gerçek bir araçtan değil, neden?* Donanım yok (plan 1.6). CSV simülatör modelinin başka bir rotada bir kez koşturulmasıyla üretildi ve bu `sim/recordings/README.md`'de yazıyor. Oynatıcı için fark yok: CSV'nin kaynağını bilmez.
+- *İhlal için neden iki dal?* Modül sınırını iki katman koruyor: önce derleyici (modüller birbirine proje referansı vermez), sonra mimari test (referans eklenirse bile bağımlılık IL'de görünür ve A1 kırmızıya döner). Tek dal yalnız birinci katmanı gösterirdi; "csproj'a bir satır ekleyen geliştirici" sorusunun cevabı ikinci dalda.
+- *Panel düğmeyi gizliyorsa sunucu neden komutu yine kabul ediyor?* Karar araçta (ADR-10): yetenek araçtaki arayüzden türer, sunucunun bildiği yalnız son `state` mesajı. Komut araca ulaşır ve `rejected/unsupported` onayı geri gelir; bu iz komut geçmişinde kalır. Görev ataması farklı: sunucu görev durumunu değiştirmeden önce denetler (409), çünkü yanlış atama olay kaydına girerdi.
+
+**Gözlemler (rapora girecek)**
+
+- *ReplayAdapter commit'inin ilk denemesinde ruff iki hata verdi* (`itertools.pairwise` önerisi ve satır uzunluğu); düzeltme commit'ten önce yapıldı, diff yine yalnız adaptör dosyalarında.
+- *`VEHICLE_NAME` ayarı hiçbir yerde kullanılmıyor:* compose'a eklenip geri alındı. Araç adı sunucuda ilk `state` mesajında `vehicleId`'den türer. Bilinen sınırlama olarak yazıldı (TD-23).
+- *CD-2 smetana yerleşimiyle 4096 px genişliği aştı ve sağ tarafı kesildi.* Graphviz kurulup yerleşim değiştirildi; SVG ve PNG repoda olduğu için okuyucunun Graphviz kurması gerekmiyor.
+- *Mimari test ihlali adıyla gösteriyor:* A1'in hata mesajındaki "Kuralı ihlal eden tipler: …MissionService" satırı Faz 0'da `Arch.Explain` ile eklenmişti; ilk kez gerçek bir ihlalde görüldü.
+
+**Bilinen sınırlamalar (bu fazda eklenen)**
+
+| ID | Sınırlama | Neden kabul edildi | Ne olursa giderilir |
+|---|---|---|---|
+| TD-23 | Araç adı yapılandırılamaz; panelde `vehicleId` görünür (`VEHICLE_NAME` ayarı tanımlı ama kullanılmıyor) | Dört araç, kimlikler okunaklı | `state` mesajına `name` alanı (şema v2) |
+| TD-24 | Kayıt oynatıcının kaydı tek dosya ve döngüde başa dönünce batarya sıçrar (83,9 → 88,0 %) | Demo kaydı; sıçrama kuralları bir kez tetikleyip temizleyebilir | Birden çok kayıt ya da döngü sonunda yumuşak geçiş |
+| TD-25 | İhlal dallarının kırmızı CI çıktısı bu oturumda yerel derleme/test çıktısıyla belgelendi | Oturumdan GitHub'a doğrudan itme yetkisi yok; dallar Nisa tarafından itilecek | Dallar itilince GitHub Actions bağlantısı rapora eklenir |
+
+**Sorulabilecekler**
+
+- *Gerçek bir araç (ör. MAVLink) gelse neyi değiştirirdin?* Yeni bir adaptör sınıfı (yaptığı işe göre bir, iki ya da üç arayüz) ve registry'de bir satır. ReplayAdapter commit'i bunun provasıydı: çekirdekte 0 dosya.
+- *Sözleşme testleri yeni adaptörü nasıl buluyor?* `AdapterRegistry.names()` üzerinden parametrik; registry'ye eklenen her ad için `TelemetrySource` takımı kendiliğinden koşar, diğer takımlar `isinstance` ile süzülür.
+- *Birisi A1 testini silerse?* Test kodu da kod incelemesinden geçer; ayrıca ilk savunma hattı (proje referansı yok) testten bağımsız. İkisini birden kaldırmak iki dosyada bilinçli değişiklik ister.
+- *Kayıt oynatıcıya kural gidiyor mu?* Evet; kurallar telemetri üzerinde çalışır ve `rep-01` telemetri üretir. Ölçümde `batarya-uyari` kuralı `rep-01`'de de tetiklendi. Güvenli eylemli kural tetiklenirse eylem uygulanmaz (`SafeActionExecutor` yok), alarm yine üretilir.

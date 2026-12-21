@@ -4,7 +4,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 
 **Ana iddia:** Araç ile istasyon arasındaki bağlantı kesildiğinde araç çalışmaya ve veri biriktirmeye devam eder; bağlantı gelince veri kayıpsız ve kopyasız aktarılır.
 
-> Durum: **Faz 4 (kurallar + alarmlar + kimlik)** tamamlandı: operatör panelden eşik kuralı tanımlar, kural araçlara kalıcı `config` mesajıyla gider ve **araçta** değerlendirilir; bağlantı kesikken oluşan alarm, bağlantı dönünce oluştuğu anın zaman damgasıyla panelde görünür ve onaylanır. Giriş gerçek (JWT, üç rol), izleyici değişiklik yapamaz (403), her değişiklik ve reddedilen erişim denetim kaydında. Faz 3'ten: görevler olay kaydından tekrar oynatılır, komutlar geçerlilik süresiyle teslim edilir. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), veri modeli [`docs/diagrams/er.md`](docs/diagrams/er.md).
+> Durum: **Faz 5 (ikinci araç türü + mimari kanıtlar)** tamamlandı: kayıt oynatıcı (`ReplayAdapter`, araç `rep-01`) tek commit'te, çekirdeğe dokunmadan eklendi; modül sınırını delen kodun önce derleyicide, sonra mimari testte yakalandığı iki demo dalı var. Faz 4'ten: kurallar araçta değerlendirilir, bağlantı kesikken oluşan alarm oluştuğu anın zaman damgasıyla gelir; giriş JWT ve üç rolle, her değişiklik denetim kaydında. Faz 3'ten: görevler olay kaydından tekrar oynatılır, komutlar geçerlilik süresiyle teslim edilir. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), veri modeli [`docs/diagrams/er.md`](docs/diagrams/er.md).
 
 ## Depo düzeni
 
@@ -107,6 +107,26 @@ Güvenlik vakaları (NFR-3: başka aracın konusuna yazma, yanlış parola, izle
 
 ```bash
 python3 tools/smoke.py --security
+```
+
+## Kayıt oynatıcı ve mimari kanıtlar (Faz 5)
+
+Dördüncü araç `rep-01` kayıtlı bir CSV'yi oynatır (`sim/recordings/pool_run_01.csv`); yalnız telemetri yeteneği vardır, panelde komut düğmesi olarak yalnız Ping görünür:
+
+```bash
+docker compose --profile replay up -d --build
+```
+
+Yeni araç türünün çekirdeği değiştirmediğinin kanıtı (NFR-2): ReplayAdapter commit'inde `adapters/`, `sim/recordings/`, compose ve testler dışında dosya yok.
+
+```bash
+git log --grep "ReplayAdapter" --format=%h -1 | xargs git show --stat
+```
+
+Modül sınırı ihlali (NFR-5) ana dala birleştirilmeyen iki dalda: `demo/boundary-violation` derlenmez (CS0234), `demo/boundary-violation-archtest` derlenir ama mimari test A1 kırmızıya döner.
+
+```bash
+git switch demo/boundary-violation-archtest && cd control-plane && dotnet test --filter "FullyQualifiedName~Architecture"
 ```
 
 ## Mesaj şemaları

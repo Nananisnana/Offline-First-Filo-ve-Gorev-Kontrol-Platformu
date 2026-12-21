@@ -26,9 +26,9 @@
 
 CI'daki `e2e` işi aynı testi 30 sn ile her itmede çalıştırır ve dosyayı artefakt olarak saklar.
 
-## Duman testi (Faz 3, Faz 4)
+## Duman testi (Faz 3, Faz 4, Faz 5)
 
-`tools/smoke.py --json <dosya>`: giriş → 3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → Completed → `battery < 99` kuralı → alarm → onay → kural silinince temizlenme → tekrar oynatma. `steps` süreleri (sn) ve sayıları, `checks` ölçütleri taşır (`completed_le_90s`, `all_waypoints`, `replay_frames_gt_0`, `vehicle_moved`, `alarm_le_20s`, `alarm_acknowledged`, `alarm_cleared_on_rule_delete`). `smoke-2026-12-21.json` Faz 3 koşusu (giriş ve alarm adımları o zaman `skipped`), `smoke-2026-12-21-faz4.json` Faz 4 koşusu.
+`tools/smoke.py --json <dosya>`: giriş → 3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → Completed → `battery < 99` kuralı → alarm → onay → kural silinince temizlenme → tekrar oynatma. `steps` süreleri (sn) ve sayıları, `checks` ölçütleri taşır (`completed_le_90s`, `all_waypoints`, `replay_frames_gt_0`, `vehicle_moved`, `alarm_le_20s`, `alarm_acknowledged`, `alarm_cleared_on_rule_delete`). `smoke-2026-12-21.json` Faz 3 koşusu (giriş ve alarm adımları o zaman `skipped`), `smoke-2026-12-21-faz4.json` Faz 4 koşusu, `smoke-2026-12-21-faz5.json` Faz 5 koşusu (4 araç; kayıt oynatıcı adımı: `replay_only_telemetry`, `replay_assign_409`, `replay_command_unsupported`).
 
 ## Güvenlik vakaları (Faz 4, NFR-3)
 
@@ -49,4 +49,4 @@ CI'daki `e2e` işi aynı testi 30 sn ile her itmede çalıştırır ve dosyayı 
 
 ## Ekran görüntüleri
 
-`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `faz4-*.png`: hatalı giriş, kural formu, kurallar ve araç başına uygulanan sürüm, alarmlar ve onay, araç sayfasında açık alarm, kopukken oluşan alarmlar, izleyicinin kural sayfası (düğmesiz), yönetici denetim kaydı. `partition-*-panel-*.png`: Faz 2 kesinti kanıtı.
+`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `faz4-*.png`: hatalı giriş, kural formu, kurallar ve araç başına uygulanan sürüm, alarmlar ve onay, araç sayfasında açık alarm, kopukken oluşan alarmlar, izleyicinin kural sayfası (düğmesiz), yönetici denetim kaydı. `partition-*-panel-*.png`: Faz 2 kesinti kanıtı. `faz5-*.png`: filoda kayıt oynatıcı, `rep-01` araç sayfası (yalnız Ping, reddedilen komut), ReplayAdapter commit'inin `git show --stat` çıktısı (NFR-2) ve iki ihlal dalının derleme / mimari test çıktısı (NFR-5; yerel çıktı, yollar repo köküne göre kısaltıldı).
