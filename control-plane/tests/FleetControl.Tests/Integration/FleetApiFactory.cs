@@ -18,7 +18,11 @@ namespace FleetControl.Tests.Integration;
 /// <see cref="WebApplicationFactory{TEntryPoint}.CreateClient()"/> varsayılan olarak operatör jetonu taşır (değişiklik
 /// uçlarını sınayan eski testler için); rol testleri <see cref="CreateClientAs"/> ve <see cref="CreateAnonymousClient"/> kullanır.
 /// </summary>
-public sealed class FleetApiFactory(string connectionString, string mode = "field") : WebApplicationFactory<Program>
+/// <param name="settings">Ek yapılandırma (ör. senkron testinde <c>Sync:CloudUrl</c>).</param>
+/// <param name="testServices">Ek servis değişiklikleri (ör. senkron istemcisini bulut test sunucusuna bağlamak).</param>
+public sealed class FleetApiFactory(
+    string connectionString, string mode = "field", IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? testServices = null) : WebApplicationFactory<Program>
 {
     public const string JwtSecret = "test-secret-that-is-at-least-32-characters";
     public const string AdminPassword = "admin-test-pw";
@@ -74,7 +78,13 @@ public sealed class FleetApiFactory(string connectionString, string mode = "fiel
         builder.UseSetting("Seed:OperatorPassword", OperatorPassword);
         builder.UseSetting("Seed:ViewerPassword", ViewerPassword);
         builder.UseSetting("Sync:ApiKeys", SyncKey);
-        builder.ConfigureTestServices(services => services.AddSingleton<IMqttPublisher>(Mqtt));
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+            builder.UseSetting(key, value);
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IMqttPublisher>(Mqtt);
+            testServices?.Invoke(services);
+        });
     }
 
     /// <summary>Broker'dan gelmiş gibi bir MQTT mesajını ilgili modül işleyicilerine verir.</summary>

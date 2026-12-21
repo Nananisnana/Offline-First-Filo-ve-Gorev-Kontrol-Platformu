@@ -28,6 +28,16 @@ public interface IEventStore
 
     /// <summary>Bütün akışlar, <c>global_seq</c> sırasıyla (senkron imleci).</summary>
     Task<IReadOnlyList<StoredEvent>> ReadAllAsync(long afterGlobalSeq, int max, CancellationToken ct = default);
+
+    /// <summary>
+    /// Senkron okuması: <see cref="ReadAllAsync"/> gibi, ama son <paramref name="settleSeconds"/> saniyede başlamış
+    /// işlemlerin olayları ve onlardan sonraki olaylar bu turda dönmez (kararlılık penceresi, ADR-07).
+    /// </summary>
+    Task<IReadOnlyList<StoredEvent>> ReadSettledAsync(
+        long afterGlobalSeq, int max, double settleSeconds, CancellationToken ct = default);
+
+    /// <summary><paramref name="afterGlobalSeq"/>'ten sonraki olay sayısı (senkron durum ekranı).</summary>
+    Task<long> CountAfterAsync(long afterGlobalSeq, CancellationToken ct = default);
 }
 
 /// <summary>

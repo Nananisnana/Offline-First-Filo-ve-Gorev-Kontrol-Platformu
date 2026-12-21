@@ -1,5 +1,6 @@
 using FleetControl.Contracts.Identity;
 using FleetControl.Modules.Identity.Application;
+using FleetControl.SharedKernel.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,6 +13,7 @@ public sealed class AuthController(IAuthService auth, ICurrentUser user) : Contr
 {
     [HttpPost("auth/login")]
     [AllowAnonymous]
+    [AllowOnCloud]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))

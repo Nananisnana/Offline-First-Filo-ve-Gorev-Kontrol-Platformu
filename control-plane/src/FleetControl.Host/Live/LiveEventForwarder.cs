@@ -1,6 +1,7 @@
 using FleetControl.Contracts.Alarms;
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Missions;
+using FleetControl.Contracts.Sync;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.Live;
 
@@ -12,7 +13,8 @@ namespace FleetControl.Host.Live;
 /// </summary>
 internal sealed class LiveEventForwarder(ILivePush live)
     : IEventHandler<VehiclePresenceChanged>, IEventHandler<MissionStateChanged>, IEventHandler<CommandAcknowledged>,
-      IEventHandler<AlarmRaised>, IEventHandler<AlarmCleared>, IEventHandler<AlarmAcknowledged>
+      IEventHandler<AlarmRaised>, IEventHandler<AlarmCleared>, IEventHandler<AlarmAcknowledged>,
+      IEventHandler<SyncBatchApplied>
 {
     public Task HandleAsync(VehiclePresenceChanged e, CancellationToken ct) =>
         live.ToFleetAsync(LiveMessages.VehiclePresenceChanged, e, ct);
@@ -32,4 +34,7 @@ internal sealed class LiveEventForwarder(ILivePush live)
 
     public Task HandleAsync(AlarmAcknowledged e, CancellationToken ct) =>
         live.ToFleetAsync(LiveMessages.AlarmAcknowledged, e, ct);
+
+    /// <summary>Bulut: sahadan yeni veri geldi; panel ilgili sorguları yeniler (bulutta MQTT yok, tek canlı sinyal bu).</summary>
+    public Task HandleAsync(SyncBatchApplied e, CancellationToken ct) => live.ToFleetAsync(LiveMessages.SyncBatchApplied, e, ct);
 }

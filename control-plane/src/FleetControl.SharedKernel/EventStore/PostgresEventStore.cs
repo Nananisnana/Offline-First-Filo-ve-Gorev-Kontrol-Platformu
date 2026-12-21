@@ -131,6 +131,34 @@ public sealed class PostgresEventStore : IEventStore
         return await ReadAsync(cmd, ct);
     }
 
+    public async Task<IReadOnlyList<StoredEvent>> ReadSettledAsync(
+        long afterGlobalSeq, int max, double settleSeconds, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(max);
+        ArgumentOutOfRangeException.ThrowIfNegative(settleSeconds);
+        // Aday pencere (en çok max satır) içinde, kararlılık penceresine düşen ilk satırda kesilir:
+        // ondan sonraki satırlar alınırsa imleç, henüz görünmeyen küçük numaralı bir satırın önüne geçebilir.
+        await using var cmd = _dataSource.CreateCommand($"""
+            WITH c AS (SELECT {Columns} FROM {_table} WHERE global_seq > $1 ORDER BY global_seq LIMIT $2)
+            SELECT * FROM c
+            WHERE global_seq < coalesce(
+              (SELECT min(global_seq) FROM c WHERE recorded_at >= now() - make_interval(secs => $3)),
+              9223372036854775807)
+            ORDER BY global_seq
+            """);
+        cmd.Parameters.AddWithValue(afterGlobalSeq);
+        cmd.Parameters.AddWithValue(max);
+        cmd.Parameters.AddWithValue(settleSeconds);
+        return await ReadAsync(cmd, ct);
+    }
+
+    public async Task<long> CountAfterAsync(long afterGlobalSeq, CancellationToken ct = default)
+    {
+        await using var cmd = _dataSource.CreateCommand($"SELECT count(*) FROM {_table} WHERE global_seq > $1");
+        cmd.Parameters.AddWithValue(afterGlobalSeq);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+    }
+
     // --- yardımcılar ---
 
     private Task LockStreamAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid streamId, CancellationToken ct)

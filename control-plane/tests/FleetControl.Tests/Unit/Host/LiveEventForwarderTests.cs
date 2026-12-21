@@ -1,5 +1,6 @@
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Missions;
+using FleetControl.Contracts.Sync;
 using FleetControl.Host.Live;
 using FleetControl.Tests.Fakes;
 
@@ -35,6 +36,18 @@ public class LiveEventForwarderTests
             ("fleet", LiveMessages.MissionStateChanged, (object)mission),
             ("vehicle:veh-02", LiveMessages.CommandAcknowledged, (object)ack),
         ]);
+    }
+
+    [Fact]
+    public async Task Bulutta_senkron_toplusu_filoya_itilir_panel_sorgularini_yeniler()
+    {
+        var live = new RecordingLivePush();
+        var sut = new LiveEventForwarder(live);
+        var e = new SyncBatchApplied("telemetry", "field-01", 120, 100, 20);
+
+        await sut.HandleAsync(e, CancellationToken.None);
+
+        live.Pushed.ShouldBe([("fleet", LiveMessages.SyncBatchApplied, (object)e)]);
     }
 
     [Theory]

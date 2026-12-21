@@ -55,4 +55,5 @@ public static class LiveMessages
     public const string AlarmRaised = "AlarmRaised";
     public const string AlarmCleared = "AlarmCleared";
     public const string AlarmAcknowledged = "AlarmAcknowledged";
+    public const string SyncBatchApplied = "SyncBatchApplied";
 }

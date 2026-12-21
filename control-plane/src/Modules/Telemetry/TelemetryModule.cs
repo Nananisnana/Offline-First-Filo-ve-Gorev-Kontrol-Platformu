@@ -1,6 +1,7 @@
 using FleetControl.Contracts.Telemetry;
 using FleetControl.Modules.Telemetry.Application;
 using FleetControl.Modules.Telemetry.Infrastructure;
+using FleetControl.Contracts.Sync;
 using FleetControl.SharedKernel.Data;
 using FleetControl.SharedKernel.Messaging;
 using FleetControl.SharedKernel.Modules;
@@ -32,6 +33,11 @@ public sealed class TelemetryModule : IModule
 
         services.AddScoped<IDroppedRangeStore, EfDroppedRangeStore>();
         services.AddSingleton<IMqttInboundHandler, DataDroppedMqttHandler>();
+
+        // Senkron akışı (ADR-07): sahada kaynak, bulutta alıcı. Sync modülü yalnız sözleşmeyi bilir.
+        services.AddSingleton<TelemetrySyncStream>();
+        services.AddSingleton<ISyncSource>(sp => sp.GetRequiredService<TelemetrySyncStream>());
+        services.AddSingleton<ISyncSink>(sp => sp.GetRequiredService<TelemetrySyncStream>());
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

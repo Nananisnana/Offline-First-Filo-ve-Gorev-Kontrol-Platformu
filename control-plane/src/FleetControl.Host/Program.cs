@@ -3,9 +3,11 @@ using System.Text.Json;
 using FleetControl.Contracts.Alarms;
 using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Missions;
+using FleetControl.Contracts.Sync;
 using FleetControl.Host.Composition;
 using FleetControl.Host.Diagnostics;
 using FleetControl.Host.Health;
+using FleetControl.Host.Hosting;
 using FleetControl.Host.Live;
 using FleetControl.Host.Mqtt;
 using FleetControl.SharedKernel.Data;
@@ -45,6 +47,7 @@ builder.Services.AddScoped<IEventHandler<CommandAcknowledged>, LiveEventForwarde
 builder.Services.AddScoped<IEventHandler<AlarmRaised>, LiveEventForwarder>();
 builder.Services.AddScoped<IEventHandler<AlarmCleared>, LiveEventForwarder>();
 builder.Services.AddScoped<IEventHandler<AlarmAcknowledged>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<SyncBatchApplied>, LiveEventForwarder>();
 builder.Services.AddFleetDatabase(builder.Configuration);
 var health = builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
@@ -58,7 +61,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 // --- Modüller: her biri kendi servislerini kaydeder; controller'ları MVC'ye "application part" olarak eklenir ---
 var mvc = builder.Services
-    .AddControllers()
+    .AddControllers(o => o.Filters.Add<CloudReadOnlyFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 foreach (var module in ModuleCatalog.All)
 {

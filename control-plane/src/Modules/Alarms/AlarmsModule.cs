@@ -1,6 +1,7 @@
 using FleetControl.Contracts.Fleet;
 using FleetControl.Modules.Alarms.Application;
 using FleetControl.Modules.Alarms.Infrastructure;
+using FleetControl.Contracts.Sync;
 using FleetControl.SharedKernel.Data;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.EventStore;
@@ -57,6 +58,14 @@ public sealed class AlarmsModule : IModule
         services.AddScoped<IAlarmService, AlarmService>();
         services.AddScoped<AlarmFactService>();
         services.AddSingleton<IMqttInboundHandler, AlarmEventsMqttHandler>();
+
+        // Senkron akışı (ADR-07): sahada kaynak, bulutta alıcı. Sync modülü yalnız sözleşmeyi bilir.
+        services.AddSingleton<AlarmEventsSyncStream>();
+        services.AddSingleton<ISyncSource>(sp => sp.GetRequiredService<AlarmEventsSyncStream>());
+        services.AddSingleton<ISyncSink>(sp => sp.GetRequiredService<AlarmEventsSyncStream>());
+        services.AddSingleton<RulesSyncStream>();
+        services.AddSingleton<ISyncSource>(sp => sp.GetRequiredService<RulesSyncStream>());
+        services.AddSingleton<ISyncSink>(sp => sp.GetRequiredService<RulesSyncStream>());
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

@@ -2,6 +2,7 @@ using FleetControl.Contracts.Fleet;
 using FleetControl.Contracts.Telemetry;
 using FleetControl.Modules.Fleet.Application;
 using FleetControl.Modules.Fleet.Infrastructure;
+using FleetControl.Contracts.Sync;
 using FleetControl.SharedKernel.Data;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.Messaging;
@@ -41,6 +42,11 @@ public sealed class FleetModule : IModule
         services.AddScoped<ICommandQueries, CommandQueries>();
         services.AddSingleton<IMqttInboundHandler, CommandAckMqttHandler>();
         services.AddHostedService<CommandExpiryService>();
+
+        // Senkron akışı (ADR-07): sahada kaynak, bulutta alıcı. Sync modülü yalnız sözleşmeyi bilir.
+        services.AddSingleton<VehiclesSyncStream>();
+        services.AddSingleton<ISyncSource>(sp => sp.GetRequiredService<VehiclesSyncStream>());
+        services.AddSingleton<ISyncSink>(sp => sp.GetRequiredService<VehiclesSyncStream>());
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>
