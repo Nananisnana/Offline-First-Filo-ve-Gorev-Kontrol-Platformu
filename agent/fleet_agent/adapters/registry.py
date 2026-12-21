@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from fleet_agent.adapters.replay import ReplayAdapter
 from fleet_agent.adapters.sim.adapter import SimAdapter
 from fleet_agent.config import AgentSettings
 from fleet_agent.ports import TelemetrySource
@@ -17,6 +18,7 @@ AdapterFactory = Callable[[AgentSettings], TelemetrySource]
 
 _FACTORIES: dict[str, AdapterFactory] = {
     "sim": SimAdapter.from_settings,
+    "replay": ReplayAdapter.from_settings,
 }
 
 

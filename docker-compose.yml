@@ -144,6 +144,21 @@ services:
       SAMPLE_INTERVAL_S: "1.0"
     volumes: [agent03-data:/data]
 
+  # --- Kayıt oynatıcı (ikinci araç türü, ADR-08): docker compose --profile replay up -d ---
+  # Yalnız telemetri yeteneği var; görev ve acil komutları ajan "unsupported" ile reddeder.
+  agent-replay-01:
+    <<: *agent
+    container_name: agent-replay-01
+    profiles: [replay]
+    environment:
+      VEHICLE_ID: rep-01
+      ADAPTER: replay
+      MQTT_HOST: mosquitto
+      MQTT_PASSWORD: ${MQTT_REP01_PASSWORD:?}
+      RECORDING: pool_run_01.csv
+      SAMPLE_INTERVAL_S: "1.0"
+    volumes: [replay01-data:/data]
+
 networks:
   fleet-net:
     name: fleet-net
@@ -154,3 +169,4 @@ volumes:
   agent01-data:
   agent02-data:
   agent03-data:
+  replay01-data:
