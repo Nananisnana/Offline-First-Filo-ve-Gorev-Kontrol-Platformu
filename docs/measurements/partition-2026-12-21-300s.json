@@ -1,0 +1,35 @@
+{
+  "scenario": "partition",
+  "date": "2026-12-21",
+  "started_at": "2026-12-21T05:07:59+00:00",
+  "vehicle": "veh-01",
+  "outage_s": 300.0,
+  "rate_hz": 5.0,
+  "expected": 1500,
+  "expected_by_rate": 1500,
+  "stored": 1500,
+  "lost": 0,
+  "seq_gaps": 0,
+  "dups": 0,
+  "declared_dropped": 0,
+  "backlog_rows": 1500,
+  "drain_s": 0.29,
+  "agent_drain_log_s": 0.03,
+  "agent_drain_log_rows": 1524,
+  "offline_detected_s": 7.7,
+  "reconnect_s": 4.9,
+  "expired_commands_executed": null,
+  "nfr1": {
+    "lost_0": true,
+    "gaps_0": true,
+    "dups_0": true,
+    "offline_detected_le_10s": true,
+    "drain_le_30s": true
+  },
+  "notes": "expired_commands_executed: komut adımı Faz 3'te eklenecek",
+  "env": {
+    "commit": "35e0161",
+    "runner": "local"
+  },
+  "passed": true
+}
