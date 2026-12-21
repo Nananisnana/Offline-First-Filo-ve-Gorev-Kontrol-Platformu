@@ -1,0 +1,29 @@
+{
+  "mission_id": "28c57fee-510a-4bce-afc1-58f87e3500a6",
+  "vehicle": "veh-01",
+  "steps": {
+    "login": "skipped (Faz 4)",
+    "vehicles_online_s": 0.0,
+    "accept_s": 0.5,
+    "complete_s": 20.6,
+    "alarm": "skipped (Faz 4)",
+    "replay_frames": 127,
+    "replay_events": 9,
+    "waypoints_reached": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "path_m": 21.3,
+    "mission_version": 9
+  },
+  "checks": {
+    "vehicles_online": true,
+    "completed_le_90s": true,
+    "all_waypoints": true,
+    "replay_frames_gt_0": true,
+    "vehicle_moved": true
+  },
+  "passed": true
+}

@@ -1,0 +1,47 @@
+{
+  "scenario": "partition",
+  "date": "2026-12-21",
+  "started_at": "2026-12-21T06:35:53+00:00",
+  "vehicle": "veh-01",
+  "outage_s": 30.0,
+  "rate_hz": 5.0,
+  "expected": 150,
+  "expected_by_rate": 150,
+  "stored": 150,
+  "lost": 0,
+  "seq_gaps": 0,
+  "dups": 0,
+  "declared_dropped": 0,
+  "backlog_rows": 149,
+  "drain_s": 0.07,
+  "agent_drain_log_s": 0.01,
+  "agent_drain_log_rows": 179,
+  "offline_detected_s": 7.8,
+  "reconnect_s": 5.9,
+  "expired_commands_executed": 0,
+  "commands": {
+    "short_ttl_s": 5,
+    "short_status": "expired",
+    "short_detail": "no_ack_before_expiry",
+    "short_agent_saw_expired": true,
+    "long_status": "executed",
+    "long_detail": "pong"
+  },
+  "nfr1": {
+    "lost_0": true,
+    "gaps_0": true,
+    "dups_0": true,
+    "offline_detected_le_10s": true,
+    "drain_le_30s": true
+  },
+  "adr10": {
+    "short_command_expired": true,
+    "expired_commands_executed_0": true,
+    "queued_command_executed": true
+  },
+  "env": {
+    "commit": "29d88d7",
+    "runner": "local"
+  },
+  "passed": true
+}
