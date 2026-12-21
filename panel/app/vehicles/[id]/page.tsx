@@ -140,7 +140,7 @@ function VehicleView({ id }: { id: string }) {
 
       <VehicleAlarms id={id} />
 
-      <CommandPanel vehicleId={id} />
+      <CommandPanel vehicleId={id} capabilities={v?.capabilities ?? []} />
 
       <section className="grid gap-4 lg:grid-cols-3">
         <TelemetryChart

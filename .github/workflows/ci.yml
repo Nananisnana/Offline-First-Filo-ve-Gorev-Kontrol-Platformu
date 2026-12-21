@@ -64,7 +64,7 @@ jobs:
       - run: npm run build
 
   # Donanım ve laptop olmadan sistemin uçtan uca çalıştığının kanıtı (plan bölüm 9):
-  # bütün yığını compose ile kurar, 3 aracın çevrimiçi olmasını bekler; duman testi, 8 güvenlik vakası,
+  # bütün yığını (kayıt oynatıcı dahil) compose ile kurar, 4 aracın çevrimiçi olmasını bekler; duman testi, 8 güvenlik vakası,
   # kopukken alarm senaryosu ve 30 sn'lik kesinti testini çalıştırır. Parolalar .env.example'dan gelir.
   e2e:
     name: e2e (compose + duman + güvenlik + kopukken alarm + 30 sn partition)
@@ -78,9 +78,9 @@ jobs:
           python-version: "3.12"
       - run: cp .env.example .env
       - name: Yığını kur
-        run: docker compose up -d --build --wait --wait-timeout 600
+        run: docker compose --profile replay up -d --build --wait --wait-timeout 600
       - run: pip install -r tools/requirements.txt
-      - name: 3 araç çevrimiçi (≤ 60 sn)
+      - name: 4 araç çevrimiçi (3 simüle + kayıt oynatıcı, ≤ 60 sn)
         working-directory: tools
         run: |
           python - <<'EOF'
@@ -90,13 +90,13 @@ jobs:
           for _ in range(60):
               n = sum(v["online"] for v in api.get("/api/vehicles"))
               print("çevrimiçi:", n, flush=True)
-              if n >= 3:
+              if n >= 4:
                   sys.exit(0)
               time.sleep(1)
           sys.exit(1)
           EOF
-      - name: Duman testi (giriş, görev ≤ 90 sn'de Completed, battery < 99 alarmı ≤ 20 sn, replay > 0 kare)
-        run: python tools/smoke.py --json e2e-measurements/smoke.json
+      - name: Duman testi (giriş, görev ≤ 90 sn'de Completed, battery < 99 alarmı ≤ 20 sn, replay > 0 kare, rep-01 yalnız telemetri)
+        run: python tools/smoke.py --vehicles 4 --json e2e-measurements/smoke.json
       - name: Güvenlik vakaları (NFR-3, 8 negatif vaka reddedilir ve denetlenir)
         run: python tools/smoke.py --security --json e2e-measurements/security.json
       - name: Kopukken alarm (low_battery; alarm araçta oluşur, bağlanınca oluştuğu anla gelir)
@@ -104,14 +104,14 @@ jobs:
       - name: Partition testi (30 sn + süresi dolan komut adımı)
         run: python tools/partition_test.py 30 --out e2e-measurements
       - name: Bütünlük (bütün araçlar, son 5 dk)
-        run: for v in veh-01 veh-02 veh-03; do python tools/check_integrity.py --vehicle $v --since 5m; done
+        run: for v in veh-01 veh-02 veh-03 rep-01; do python tools/check_integrity.py --vehicle $v --since 5m; done
       - name: Günlükler
         if: always()
-        run: mkdir -p e2e-measurements && docker compose logs --no-color > e2e-measurements/compose.log 2>&1 || true
+        run: mkdir -p e2e-measurements && docker compose --profile replay logs --no-color > e2e-measurements/compose.log 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-measurements
           path: e2e-measurements/
       - if: always()
-        run: docker compose down -v
+        run: docker compose --profile replay down -v

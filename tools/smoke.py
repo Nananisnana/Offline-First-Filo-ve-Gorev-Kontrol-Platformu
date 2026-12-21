@@ -4,6 +4,9 @@
 Adımlar (plan): giriş → 3 araç ≤ 15 sn'de çevrimiçi → görev oluştur, ata, başlat → ≤ 90 sn'de
 Completed → ``battery < 99`` kuralı → ≤ 20 sn'de alarm → replay kare sayısı > 0.
 
+Kayıt oynatıcı (``--profile replay``, araç ``rep-01``) çevrimiçiyse ek adım (Faz 5, ADR-08): yetenekleri
+yalnız ``telemetry``; görev ataması 409 ile reddedilir; acil komut araçta ``rejected/unsupported`` olur.
+
 Giriş tohum operatörüyle yapılır (parola ``SEED_OPERATOR_PASSWORD``: ortam ya da ``.env``). Alarm adımı
 geçici bir ``smoke-…`` kuralı oluşturur, alarmı onaylar ve kuralı siler (araç alarmı ``rule_removed``
 ile temizler); sistemde kalıcı iz bırakmaz.
@@ -147,6 +150,49 @@ def alarm_step(api: Api, steps: dict[str, Any]) -> dict[str, bool]:
         "alarm_le_20s": alarm_s <= ALARM_LIMIT_S,
         "alarm_acknowledged": acked["state"] == "acknowledged",
         "alarm_cleared_on_rule_delete": final["clearReason"] == "rule_removed",
+    }
+
+
+def replay_step(api: Api, online: list[dict[str, Any]], steps: dict[str, Any]) -> dict[str, bool]:
+    """Kayıt oynatıcı yalnız telemetri üretir: görev ataması sunucuda, acil komut araçta reddedilir.
+
+    İkinci araç türü eklenirken çekirdek değişmedi (NFR-2); bu adım değişmeyen çekirdeğin yeni türü doğru
+    ele aldığını uçtan uca gösterir. Geçici görev taslak halinde iptal edilir.
+    """
+    replay = next((v for v in online if v["adapter"] == "replay"), None)
+    if replay is None:
+        log("ATLANDI kayıt oynatıcı çevrimiçi değil (docker compose --profile replay up -d)")
+        return {}
+    vid = replay["vehicleId"]
+    waypoints = square_around(25, 12.5, depth=1.0, speed=1.0)
+    name = f"smoke-replay {datetime.now():%H:%M:%S}"
+    draft = api.post("/api/missions", {"name": name, "waypoints": waypoints})
+    mission_id = draft["mission"]["missionId"]
+    status, body = api.request("POST", f"/api/missions/{mission_id}/assign", {"vehicleId": vid})
+    api.post(f"/api/missions/{mission_id}/abort", {"reason": "smoke-replay"})
+    title = body.get("title") if isinstance(body, dict) else body
+    log(f"OK {vid}: görev ataması {status} ({title})")
+
+    surface = {"type": "vehicle.surface", "args": {}, "ttlSeconds": 30}
+    cmd_id = api.post(f"/api/vehicles/{vid}/commands", surface)["cmdId"]
+
+    def acked() -> dict[str, Any] | None:
+        rows = api.get(f"/api/vehicles/{vid}/commands?limit=20")
+        row: dict[str, Any] | None = next((c for c in rows if c["cmdId"] == cmd_id), None)
+        return row if row and row["status"] not in ("pending", "sent") else None
+
+    ack, ack_s = wait_for("kayıt oynatıcı komutu yanıtladı", acked, ACCEPT_LIMIT_S)
+    log(f"OK {vid}: vehicle.surface → {ack['status']}/{ack['ackDetail']} ({ack_s:.1f} sn)")
+    steps.update(
+        replay_vehicle=vid,
+        replay_capabilities=replay["capabilities"],
+        replay_assign_status=status,
+        replay_command=f"{ack['status']}/{ack['ackDetail']}",
+    )
+    return {
+        "replay_only_telemetry": replay["capabilities"] == ["telemetry"],
+        "replay_assign_409": status == 409,
+        "replay_command_unsupported": (ack["status"], ack["ackDetail"]) == ("rejected", "unsupported"),
     }
 
 
@@ -323,7 +369,10 @@ def main(argv: list[str] | None = None) -> int:
     # 3. Kural → alarm (araçta değerlendirilir, FR-10)
     alarm_checks = alarm_step(api, steps)
 
-    # 4. Replay
+    # 4. Kayıt oynatıcı (varsa): ikinci araç türü
+    replay_checks = replay_step(api, online, steps)
+
+    # 5. Replay
     replay = api.get(f"/api/missions/{mission_id}/replay")
     reached = sorted(e["data"].get("index", -1) for e in replay["events"] if e["type"] == "WaypointReached")
     frames = len(replay["samples"])
@@ -344,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
         "replay_frames_gt_0": frames > 0,
         "vehicle_moved": moved >= SIDE_M,  # en az bir kenar boyu yol
         **alarm_checks,
+        **replay_checks,
     }
     result = {"mission_id": mission_id, "vehicle": vehicle_id, "steps": steps, "checks": checks}
     result["passed"] = all(checks.values())

@@ -7,10 +7,11 @@ import { canChange, useSession } from "@/lib/session";
 import type { CommandStatus, VehicleCommand } from "@/lib/types";
 
 // Bu uçtan yalnız güvenli eylemler ve ping gönderilir; görev komutlarını Missions modülü üretir.
+// `requires`: komutun gerektirdiği araç yeteneği (ajanın gerçeklediği arayüzden türer, ADR-08).
 const ACTIONS = [
-  { type: "vehicle.stop", label: "Dur", style: "bg-rose-600 hover:bg-rose-700" },
-  { type: "vehicle.surface", label: "Yüzeye çık", style: "bg-amber-500 hover:bg-amber-600" },
-  { type: "agent.ping", label: "Ping", style: "bg-slate-600 hover:bg-slate-700" },
+  { type: "vehicle.stop", label: "Dur", requires: "safe_action", style: "bg-rose-600 hover:bg-rose-700" },
+  { type: "vehicle.surface", label: "Yüzeye çık", requires: "safe_action", style: "bg-amber-500 hover:bg-amber-600" },
+  { type: "agent.ping", label: "Ping", requires: "telemetry", style: "bg-slate-600 hover:bg-slate-700" },
 ] as const;
 
 const STATUS_STYLES: Record<CommandStatus, string> = {
@@ -34,10 +35,12 @@ const STATUS_LABELS: Record<CommandStatus, string> = {
 };
 
 /**
- * Araca komut gönderme ve komut geçmişi. Onaylar SignalR `CommandAcknowledged` ile gelir (fleetHub
+ * Araca komut gönderme ve komut geçmişi. Düğmeler aracın yeteneğine göre gösterilir: kayıt oynatıcı gibi
+ * yalnız telemetri üreten bir araçta acil eylem düğmeleri yoktur. Bu yalnız kullanım kolaylığıdır; asıl
+ * karar araçtadır (eksik yetenekte komut `rejected/unsupported`). Onaylar SignalR `CommandAcknowledged` ile gelir (fleetHub
  * ["commands", id]'yi tazeler); sunucunun süre aşımı kararı itilmediği için liste ayrıca 5 sn'de bir çekilir.
  */
-export default function CommandPanel({ vehicleId }: { vehicleId: string }) {
+export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: string; capabilities: string[] }) {
   const qc = useQueryClient();
   const [ttl, setTtl] = useState(60);
   const path = `/api/vehicles/${encodeURIComponent(vehicleId)}/commands`;
@@ -52,6 +55,8 @@ export default function CommandPanel({ vehicleId }: { vehicleId: string }) {
   });
   const ttlValid = Number.isInteger(ttl) && ttl >= 1 && ttl <= 3600;
   const allowed = canChange(useSession()?.role); // izleyici yalnız geçmişi görür; sunucu da 403 verir
+  const actions = ACTIONS.filter((a) => capabilities.includes(a.requires));
+  const hidden = ACTIONS.length - actions.length;
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -59,7 +64,7 @@ export default function CommandPanel({ vehicleId }: { vehicleId: string }) {
         <h2 className="mr-2 font-semibold">Komutlar</h2>
         {allowed && (
           <>
-            {ACTIONS.map((a) => (
+            {actions.map((a) => (
               <button
                 key={a.type}
                 type="button"
@@ -87,6 +92,7 @@ export default function CommandPanel({ vehicleId }: { vehicleId: string }) {
       {send.error && <p className="mt-2 text-rose-700">{send.error.message}</p>}
       <p className="mt-1 text-xs text-slate-500">
         {!allowed && "Komut göndermek için operatör rolü gerekir. "}
+        {allowed && hidden > 0 && "Bu araç acil eylem (dur, yüzeye çık) desteklemiyor; o düğmeler gizlendi. "}
         Araç çevrimdışıyken gönderilen komut sunucuda bekler; süresi dolmadan bağlanırsa iletilir, dolduysa araç onu
         yürütmez (expired).
       </p>
