@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--vehicle", default="veh-01")
     ap.add_argument("--container", default=None, help="varsayılan: agent-sim-NN")
     ap.add_argument("--network", default="fleet-net")
-    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://localhost:8080"))
+    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://127.0.0.1:8080"))
     ap.add_argument("--dsn", default=None)
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "docs" / "measurements")
     args = ap.parse_args(argv)

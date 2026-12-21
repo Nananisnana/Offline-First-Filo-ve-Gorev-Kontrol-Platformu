@@ -297,7 +297,7 @@ def security_cases(api: Api) -> list[dict[str, Any]]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://localhost:8080"))
+    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://127.0.0.1:8080"))
     ap.add_argument("--vehicles", type=int, default=3, help="çevrimiçi olması beklenen araç sayısı")
     ap.add_argument("--vehicle", default=None, help="görevi yürütecek araç (varsayılan: ilk boştaki)")
     ap.add_argument("--json", type=Path, default=None, help="sonucu bu dosyaya da yaz")

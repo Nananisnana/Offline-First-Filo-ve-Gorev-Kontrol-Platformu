@@ -112,7 +112,7 @@ def default_dsn() -> str:
     if dsn := os.environ.get("FLEET_PG_DSN"):
         return dsn
     password = os.environ.get("POSTGRES_PASSWORD") or load_env().get("POSTGRES_PASSWORD", "")
-    host = os.environ.get("POSTGRES_HOST", "localhost")
+    host = os.environ.get("POSTGRES_HOST", "127.0.0.1")
     return f"host={host} port=5432 dbname=fleet user=fleet password={password}"
 
 

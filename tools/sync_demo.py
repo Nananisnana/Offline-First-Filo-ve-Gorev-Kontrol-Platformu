@@ -83,7 +83,7 @@ def docker(*args: str) -> None:
 
 def dsn(port: int) -> str:
     password = env_value("POSTGRES_PASSWORD") or ""
-    host = os.environ.get("POSTGRES_HOST", "localhost")
+    host = os.environ.get("POSTGRES_HOST", "127.0.0.1")
     return f"host={host} port={port} dbname=fleet user=fleet password={password}"
 
 
@@ -189,8 +189,8 @@ def git_commit() -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--outage", type=float, default=45, help="bulut kesintisi (saniye)")
-    ap.add_argument("--field-api", default="http://localhost:8080")
-    ap.add_argument("--cloud-api", default="http://localhost:8081")
+    ap.add_argument("--field-api", default="http://127.0.0.1:8080")
+    ap.add_argument("--cloud-api", default="http://127.0.0.1:8081")
     ap.add_argument("--field-port", type=int, default=5432)
     ap.add_argument("--cloud-port", type=int, default=5433)
     ap.add_argument("--cloud-container", default="control-plane-cloud")

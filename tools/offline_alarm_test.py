@@ -115,7 +115,7 @@ def parse_ts(value: str) -> datetime:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://localhost:8080"))
+    ap.add_argument("--api", default=os.environ.get("FLEET_API", "http://127.0.0.1:8080"))
     ap.add_argument("--network", default="fleet-net")
     ap.add_argument("--hold", type=float, default=15.0, help="alarmdan sonra kopuk kalma süresi (sn)")
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "docs" / "measurements")
