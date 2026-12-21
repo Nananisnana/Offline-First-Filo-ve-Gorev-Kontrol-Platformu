@@ -33,9 +33,9 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
 
   return (
     <div className="space-y-2">
-      {ack.error && <p className="rounded bg-rose-50 px-2 py-1 text-sm text-rose-800">{ack.error.message}</p>}
-      <table className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
-        <thead className="bg-slate-50 text-left text-slate-500">
+      {ack.error && <p className="rounded bg-rose-500/10 px-2 py-1 text-sm text-rose-300">{ack.error.message}</p>}
+      <table className="w-full overflow-hidden card text-sm">
+        <thead className="bg-slate-800/40 text-left text-slate-400">
           <tr>
             <th className="px-3 py-2">Araçta oluştu</th>
             <th className="px-3 py-2">Sunucuya ulaştı</th>
@@ -51,20 +51,20 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
           {alarms.map((a) => {
             const delay = deliveryDelayMs(a);
             return (
-              <tr key={a.alarmId} className="border-t border-slate-100 align-top">
+              <tr key={a.alarmId} className="border-t border-slate-800/70 align-top">
                 <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{fmt(a.raisedAt)}</td>
                 <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">
                   {fmt(a.receivedAt)}
-                  <div className={delay > OFFLINE_DELAY_MS ? "font-sans text-amber-700" : "text-slate-400"}>
+                  <div className={delay > OFFLINE_DELAY_MS ? "font-sans text-amber-400" : "text-slate-500"}>
                     +{formatDuration(delay)}
                   </div>
-                  {delay > OFFLINE_DELAY_MS && <div className="font-sans text-amber-700">çevrimdışıyken oluştu</div>}
+                  {delay > OFFLINE_DELAY_MS && <div className="font-sans text-amber-400">çevrimdışıyken oluştu</div>}
                 </td>
                 {showVehicle && (
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Link
                       href={`/vehicles/${encodeURIComponent(a.vehicleId)}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-400 hover:underline"
                     >
                       {a.vehicleId}
                     </Link>
@@ -73,7 +73,7 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
                 <td className="px-3 py-2 font-mono text-xs">{a.ruleId}</td>
                 <td className="px-3 py-2 font-mono text-xs">
                   {a.metric} {a.op} {a.threshold}
-                  <div className="text-slate-500">
+                  <div className="text-slate-400">
                     değer {a.value}
                     {a.actions.length > 0 && ` · ${a.actions.map(alarmActionText).join(", ")}`}
                   </div>
@@ -88,12 +88,12 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
                     {ALARM_STATE_LABELS[a.state]}
                   </span>
                   {a.acknowledgedBy && (
-                    <div className="mt-1 text-slate-500">
+                    <div className="mt-1 text-slate-400">
                       {a.acknowledgedBy} · {fmt(a.acknowledgedAt)}
                     </div>
                   )}
                   {a.clearedAt && (
-                    <div className="mt-1 text-slate-500">
+                    <div className="mt-1 text-slate-400">
                       {CLEAR_REASON_LABELS[a.clearReason ?? ""] ?? a.clearReason ?? "temizlendi"} · {fmt(a.clearedAt)}
                     </div>
                   )}
@@ -104,7 +104,7 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
                       type="button"
                       disabled={ack.isPending}
                       onClick={() => ack.mutate(a.alarmId)}
-                      className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-40"
+                      className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
                     >
                       Onayla
                     </button>
@@ -115,7 +115,7 @@ export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Ala
           })}
           {alarms.length === 0 && (
             <tr>
-              <td colSpan={showVehicle ? 8 : 7} className="px-3 py-6 text-center text-slate-500">
+              <td colSpan={showVehicle ? 8 : 7} className="px-3 py-6 text-center text-slate-400">
                 Alarm yok.
               </td>
             </tr>

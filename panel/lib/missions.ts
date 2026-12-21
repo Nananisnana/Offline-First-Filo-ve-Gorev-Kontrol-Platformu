@@ -17,14 +17,14 @@ export const STATE_LABELS: Record<MissionState, string> = {
 };
 
 export const STATE_STYLES: Record<MissionState, string> = {
-  draft: "bg-slate-100 text-slate-700",
-  assigned: "bg-indigo-100 text-indigo-800",
-  accepted: "bg-sky-100 text-sky-800",
-  running: "bg-emerald-100 text-emerald-800",
-  paused: "bg-amber-100 text-amber-800",
-  completed: "bg-teal-100 text-teal-800",
-  aborted: "bg-rose-100 text-rose-800",
-  failed: "bg-red-200 text-red-900",
+  draft: "bg-slate-800 text-slate-200",
+  assigned: "bg-indigo-500/15 text-indigo-300",
+  accepted: "bg-sky-500/15 text-sky-300",
+  running: "bg-emerald-500/15 text-emerald-300",
+  paused: "bg-amber-500/15 text-amber-300",
+  completed: "bg-teal-500/15 text-teal-300",
+  aborted: "bg-rose-500/15 text-rose-300",
+  failed: "bg-red-500/20 text-red-200",
 };
 
 const ALLOWED: Record<MissionState, MissionOperation[]> = {

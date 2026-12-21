@@ -24,11 +24,11 @@ function useNow(intervalMs: number): number {
 }
 
 const tone = {
-  ok: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warn: "border-amber-200 bg-amber-50 text-amber-800",
-  error: "border-rose-200 bg-rose-50 text-rose-800",
-  off: "border-slate-200 bg-slate-50 text-slate-600",
-  cloud: "border-sky-200 bg-sky-50 text-sky-800",
+  ok: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  warn: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  error: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+  off: "border-slate-800 bg-slate-800/40 text-slate-300",
+  cloud: "border-sky-500/30 bg-sky-500/10 text-sky-300",
 };
 
 /**
@@ -91,7 +91,7 @@ export default function SyncBadge() {
 function Badge({ className, text, title }: { className: string; text: string; title: string }) {
   return (
     <span
-      className={`rounded border px-2 py-0.5 text-xs font-medium ${className}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap ${className}`}
       title={title}
       data-testid="sync-badge"
     >

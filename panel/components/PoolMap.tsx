@@ -44,7 +44,7 @@ export default function PoolMap({ vehicles, className, waypoints = [], reached =
       aria-label="Havuz planı"
       onClick={onPick ? (e) => pick(e, onPick) : undefined}
     >
-      <rect width={POOL_W * SCALE} height={POOL_H * SCALE} className="fill-sky-50 stroke-sky-300" strokeWidth={2} />
+      <rect width={POOL_W * SCALE} height={POOL_H * SCALE} className="fill-sky-950/50 stroke-sky-800" strokeWidth={2} rx={8} />
       {Array.from({ length: POOL_W / 5 - 1 }, (_, i) => (
         <line
           key={i}
@@ -52,28 +52,28 @@ export default function PoolMap({ vehicles, className, waypoints = [], reached =
           x2={(i + 1) * 5 * SCALE}
           y1={0}
           y2={POOL_H * SCALE}
-          className="stroke-sky-100"
+          className="stroke-sky-900/70"
         />
       ))}
       {waypoints.length > 1 && (
         <polyline
           points={points(waypoints)}
           fill="none"
-          className="stroke-indigo-300"
+          className="stroke-indigo-400/70"
           strokeWidth={2}
           strokeDasharray="6 4"
         />
       )}
-      {trail.length > 1 && <polyline points={points(trail)} fill="none" className="stroke-sky-600" strokeWidth={2} />}
+      {trail.length > 1 && <polyline points={points(trail)} fill="none" className="stroke-sky-400" strokeWidth={2} />}
       {waypoints.map((w, i) => {
         return (
           <g key={i} transform={`translate(${sx(w.x)} ${sy(w.y)})`}>
             <circle
               r={9}
-              className={i < reached ? "fill-emerald-500" : "fill-white stroke-indigo-500"}
+              className={i < reached ? "fill-emerald-500" : "fill-slate-950 stroke-indigo-400"}
               strokeWidth={2}
             />
-            <text y={4} textAnchor="middle" className={`text-[10px] ${i < reached ? "fill-white" : "fill-indigo-700"}`}>
+            <text y={4} textAnchor="middle" className={`text-[10px] ${i < reached ? "fill-white" : "fill-indigo-300"}`}>
               {i + 1}
             </text>
           </g>
@@ -82,8 +82,8 @@ export default function PoolMap({ vehicles, className, waypoints = [], reached =
       {vehicles.map((v) => {
         return (
           <g key={v.id} transform={`translate(${sx(v.x)} ${sy(v.y)}) rotate(${v.heading})`}>
-            <path d="M0,-10 L7,8 L0,4 L-7,8 Z" className={v.online ? "fill-sky-700" : "fill-slate-400"} />
-            <text y={22} textAnchor="middle" className="fill-slate-700 text-[11px]" transform={`rotate(${-v.heading})`}>
+            <path d="M0,-10 L7,8 L0,4 L-7,8 Z" className={v.online ? "fill-sky-400 drop-shadow-[0_0_6px_rgb(56_189_248/0.7)]" : "fill-slate-600"} />
+            <text y={22} textAnchor="middle" className="fill-slate-300 text-[11px] font-medium" transform={`rotate(${-v.heading})`}>
               {v.id}
             </text>
           </g>

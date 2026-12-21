@@ -10,7 +10,7 @@ type Props = {
 /** Görev akışının olayları (olay kaynağı). `applied = false` olaylar kayıtta durur ama durumu değiştirmemiştir. */
 export default function MissionTimeline({ events, upTo }: Props) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section className="card p-4 text-sm">
       <h2 className="mb-2 font-semibold">Olay kaydı ({events.length})</h2>
       <ol className="space-y-1">
         {events.map((e) => {
@@ -18,15 +18,15 @@ export default function MissionTimeline({ events, upTo }: Props) {
           return (
             <li
               key={e.globalSeq}
-              className={`flex flex-wrap items-baseline gap-2 ${future ? "opacity-30" : ""} ${e.applied ? "" : "text-slate-400 line-through"}`}
+              className={`flex flex-wrap items-baseline gap-2 ${future ? "opacity-30" : ""} ${e.applied ? "" : "text-slate-500 line-through"}`}
               title={e.applied ? undefined : "Durum makinesine uymadı: kayıtta ama durumu değiştirmedi"}
             >
-              <span className="w-8 text-right font-mono text-xs text-slate-400">v{e.version}</span>
-              <span className="font-mono text-xs text-slate-500">
+              <span className="w-8 text-right font-mono text-xs text-slate-500">v{e.version}</span>
+              <span className="font-mono text-xs text-slate-400">
                 {new Date(e.occurredAt).toLocaleTimeString("tr-TR")}
               </span>
               <span
-                className={`rounded px-1.5 text-[10px] uppercase ${e.source === "agent" ? "bg-sky-100 text-sky-800" : "bg-slate-100 text-slate-700"}`}
+                className={`rounded px-1.5 text-[10px] uppercase ${e.source === "agent" ? "bg-sky-500/15 text-sky-300" : "bg-slate-800 text-slate-200"}`}
               >
                 {e.source === "agent" ? "araç" : "sunucu"}
               </span>

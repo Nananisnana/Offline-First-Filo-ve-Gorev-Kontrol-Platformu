@@ -22,7 +22,7 @@ export default function RequireSession({ children, roles }: { children: React.Re
 
   if (!session) return null;
   if (roles && !roles.includes(session.role)) {
-    return <p className="rounded bg-amber-50 p-3 text-amber-900">Bu sayfa için yetkiniz yok ({session.role}).</p>;
+    return <p className="rounded bg-amber-500/10 p-3 text-amber-200">Bu sayfa için yetkiniz yok ({session.role}).</p>;
   }
   return <>{children}</>;
 }

@@ -33,7 +33,7 @@ export default function MissionReplayPlayer({ replay }: { replay: MissionReplay 
     return () => clearInterval(id);
   }, [running, speed, end]);
 
-  if (!bounds) return <p className="text-slate-500">Bu görev için tekrar oynatılacak kayıt yok.</p>;
+  if (!bounds) return <p className="text-slate-400">Bu görev için tekrar oynatılacak kayıt yok.</p>;
 
   const frame = frameAt(samples, events, t);
   const s = frame.sample;
@@ -41,15 +41,15 @@ export default function MissionReplayPlayer({ replay }: { replay: MissionReplay 
 
   return (
     <div className="space-y-4">
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section className="card p-4">
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <h2 className="font-semibold">Tekrar oynatma</h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-400">
             {samples.length} örnek · {events.length} olay
           </span>
         </div>
         <PoolMap
-          className="w-full"
+          className="mx-auto block max-h-[480px] w-full"
           waypoints={mission.waypoints}
           reached={reached}
           trail={frame.trail}
@@ -62,7 +62,7 @@ export default function MissionReplayPlayer({ replay }: { replay: MissionReplay 
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           <button
             type="button"
-            className="w-20 rounded bg-sky-700 px-3 py-1 text-white hover:bg-sky-800"
+            className="w-20 rounded bg-sky-600 px-3 py-1 text-white hover:bg-sky-500"
             onClick={() => {
               if (running) return setPlaying(false);
               if (t >= end) setT(bounds.from);
@@ -88,7 +88,7 @@ export default function MissionReplayPlayer({ replay }: { replay: MissionReplay 
             aria-label="Oynatma hızı"
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="rounded border border-slate-300 bg-white px-1 py-0.5"
+            className="rounded-md border border-slate-700 bg-slate-950/60 px-1 py-0.5"
           >
             {SPEEDS.map((x) => (
               <option key={x} value={x}>
@@ -99,28 +99,28 @@ export default function MissionReplayPlayer({ replay }: { replay: MissionReplay 
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
           <div>
-            <dt className="text-slate-500">Waypoint</dt>
-            <dd className="font-medium">
+            <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">Waypoint</dt>
+            <dd className="mt-1 font-medium text-slate-100">
               {reached}/{mission.waypoints.length}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">Konum</dt>
-            <dd className="font-medium">
+            <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">Konum</dt>
+            <dd className="mt-1 font-medium text-slate-100">
               {s?.posX != null && s?.posY != null ? `${s.posX.toFixed(1)}, ${s.posY.toFixed(1)}` : "—"}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">Derinlik</dt>
-            <dd className="font-medium">{s?.depthM != null ? `${s.depthM.toFixed(2)} m` : "—"}</dd>
+            <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">Derinlik</dt>
+            <dd className="mt-1 font-medium text-slate-100">{s?.depthM != null ? `${s.depthM.toFixed(2)} m` : "—"}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">Hız</dt>
-            <dd className="font-medium">{s?.speedMps != null ? `${s.speedMps.toFixed(2)} m/s` : "—"}</dd>
+            <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">Hız</dt>
+            <dd className="mt-1 font-medium text-slate-100">{s?.speedMps != null ? `${s.speedMps.toFixed(2)} m/s` : "—"}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">Batarya</dt>
-            <dd className="font-medium">{s?.batteryPct != null ? `${s.batteryPct.toFixed(1)} %` : "—"}</dd>
+            <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">Batarya</dt>
+            <dd className="mt-1 font-medium text-slate-100">{s?.batteryPct != null ? `${s.batteryPct.toFixed(1)} %` : "—"}</dd>
           </div>
         </dl>
       </section>

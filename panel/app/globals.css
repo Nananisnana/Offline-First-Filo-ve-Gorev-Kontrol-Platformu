@@ -1,6 +1,78 @@
 @import "tailwindcss";
 
-/* Görsel tasarım işi yapılmaz (plan 6.7): sade, okunaklı varsayılanlar */
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+/*
+ * Koyu tema. Renkler Tailwind'in slate (zemin, yazı) ve sky (vurgu) skalalarından gelir; durum renkleri
+ * (emerald, amber, rose) koyu zeminde yarı saydam rozet olarak kullanılır.
+ */
+@theme {
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    accent-color: var(--color-sky-400);
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-200 antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 10% -10%, rgb(14 165 233 / 0.08), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgb(99 102 241 / 0.06), transparent 60%);
+    background-attachment: fixed;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply text-slate-100;
+  }
+
+  /* Form alanları: tek tip koyu görünüm ve odak halkası */
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    @apply rounded-md border-slate-700 bg-slate-950/60 text-slate-100 placeholder:text-slate-500;
+    @apply transition-colors outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30;
+  }
+
+  button {
+    @apply cursor-pointer transition-colors disabled:cursor-not-allowed;
+  }
+
+  /* Tablolar: küçük, büyük harfli başlıklar; rakamlar eş genişlikte */
+  table {
+    @apply tabular-nums;
+  }
+  thead th {
+    @apply text-[11px] font-medium tracking-wider text-slate-400 uppercase;
+  }
+
+  code {
+    @apply rounded bg-slate-800 px-1 py-0.5 text-[0.85em] text-slate-200;
+  }
+
+  ::selection {
+    @apply bg-sky-500/30 text-white;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full border-2 border-solid border-slate-950 bg-slate-700;
+  }
+}
+
+@layer components {
+  /* Kart: panelin temel yüzeyi */
+  .card {
+    @apply rounded-xl border border-slate-800 bg-slate-900/70 shadow-lg shadow-black/20 backdrop-blur-sm;
+  }
 }

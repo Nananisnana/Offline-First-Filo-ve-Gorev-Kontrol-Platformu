@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import PageHeader from "@/components/PageHeader";
 import { useState } from "react";
 import AlarmTable from "@/components/AlarmTable";
 import RequireSession from "@/components/RequireSession";
@@ -33,11 +34,11 @@ function AlarmList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
+      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
         <label>
           Durum{" "}
           <select
-            className="ml-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="ml-1 rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1"
             value={state}
             onChange={(e) => setState(e.target.value)}
           >
@@ -51,7 +52,7 @@ function AlarmList() {
         <label>
           Araç{" "}
           <select
-            className="ml-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="ml-1 rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1"
             value={vehicleId}
             onChange={(e) => setVehicleId(e.target.value)}
           >
@@ -63,11 +64,11 @@ function AlarmList() {
             ))}
           </select>
         </label>
-        <span className="ml-auto text-xs text-slate-500">
+        <span className="ml-auto text-xs text-slate-400">
           Kurallar araçta değerlendirilir; bağlantı yokken oluşan alarm araç bağlanınca, oluştuğu anla gelir.
         </span>
       </div>
-      {alarms.error && <p className="text-rose-700">{alarms.error.message}</p>}
+      {alarms.error && <p className="text-rose-400">{alarms.error.message}</p>}
       {alarms.data && <AlarmTable alarms={alarms.data} />}
     </div>
   );
@@ -75,8 +76,8 @@ function AlarmList() {
 
 export default function AlarmsPage() {
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-2xl font-semibold">Alarmlar</h1>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader title="Alarmlar" description="Araçta değerlendirilen kurallardan doğan alarmlar ve onay durumu" />
       <RequireSession>
         <AlarmList />
       </RequireSession>

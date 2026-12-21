@@ -1,6 +1,7 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
+import PageHeader from "@/components/PageHeader";
 import { useState } from "react";
 import RequireSession from "@/components/RequireSession";
 import { apiGet } from "@/lib/api";
@@ -47,11 +48,11 @@ function AuditLog() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
+      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
         <label>
           Eylem{" "}
           <select
-            className="ml-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="ml-1 rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1"
             value={action}
             onChange={(e) => setAction(e.target.value)}
           >
@@ -65,16 +66,16 @@ function AuditLog() {
         <label>
           Kim{" "}
           <input
-            className="ml-1 rounded border border-slate-300 px-2 py-1"
+            className="ml-1 rounded border border-slate-700 px-2 py-1"
             value={actor}
             onChange={(e) => setActor(e.target.value)}
             placeholder="ör. viewer@fleet.local"
           />
         </label>
       </div>
-      {log.error && <p className="text-rose-700">{log.error.message}</p>}
-      <table className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
-        <thead className="bg-slate-50 text-left text-slate-500">
+      {log.error && <p className="text-rose-400">{log.error.message}</p>}
+      <table className="w-full overflow-hidden card text-sm">
+        <thead className="bg-slate-800/40 text-left text-slate-400">
           <tr>
             <th className="px-3 py-2">#</th>
             <th className="px-3 py-2">Zaman</th>
@@ -86,14 +87,14 @@ function AuditLog() {
         </thead>
         <tbody>
           {rows.map((e) => (
-            <tr key={e.id} className="border-t border-slate-100 align-top">
-              <td className="px-3 py-2 font-mono text-xs text-slate-400">{e.id}</td>
+            <tr key={e.id} className="border-t border-slate-800/70 align-top">
+              <td className="px-3 py-2 font-mono text-xs text-slate-500">{e.id}</td>
               <td className="px-3 py-2 font-mono text-xs">{new Date(e.at).toLocaleString("tr-TR")}</td>
               <td className="px-3 py-2 text-xs">{e.actor}</td>
               <td
                 className={`px-3 py-2 font-mono text-xs ${
                   e.action === "access.denied" || e.action.endsWith("failed") || e.action.endsWith("rejected")
-                    ? "text-rose-700"
+                    ? "text-rose-400"
                     : ""
                 }`}
               >
@@ -101,7 +102,7 @@ function AuditLog() {
               </td>
               <td className="px-3 py-2 font-mono text-xs">{e.target}</td>
               <td
-                className="max-w-md truncate px-3 py-2 font-mono text-xs text-slate-500"
+                className="max-w-md truncate px-3 py-2 font-mono text-xs text-slate-400"
                 title={JSON.stringify(e.payload)}
               >
                 {e.payload == null ? "—" : JSON.stringify(e.payload)}
@@ -110,7 +111,7 @@ function AuditLog() {
           ))}
           {log.isSuccess && rows.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+              <td colSpan={6} className="px-3 py-6 text-center text-slate-400">
                 Kayıt yok.
               </td>
             </tr>
@@ -122,7 +123,7 @@ function AuditLog() {
           type="button"
           disabled={log.isFetchingNextPage}
           onClick={() => void log.fetchNextPage()}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40"
+          className="rounded border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800 disabled:opacity-40"
         >
           Daha eski
         </button>
@@ -133,8 +134,8 @@ function AuditLog() {
 
 export default function AuditPage() {
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-2xl font-semibold">Denetim kaydı</h1>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader title="Denetim kaydı" description="Kim, ne zaman, neyi değiştirdi; reddedilen erişim denemeleri" />
       <RequireSession roles={["admin"]}>
         <AuditLog />
       </RequireSession>

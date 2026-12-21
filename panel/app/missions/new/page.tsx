@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import PageHeader from "@/components/PageHeader";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import PoolMap from "@/components/PoolMap";
@@ -31,7 +31,7 @@ function NumberCell({ value, step, onChange }: { value: number; step: number; on
       step={step}
       value={value}
       onChange={(e) => onChange(e.target.valueAsNumber)}
-      className="w-20 rounded border border-slate-300 px-1 py-0.5"
+      className="w-20 rounded border border-slate-700 px-1 py-0.5"
     />
   );
 }
@@ -68,13 +68,13 @@ function NewMissionForm() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section className="card p-4">
         <h2 className="mb-1 font-semibold">Rota</h2>
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-slate-400">
           Plana tıklayın: her tıklama aşağıdaki derinlik ve hızla bir waypoint ekler (0,5 m ızgara).
         </p>
         <PoolMap
-          className="w-full"
+          className="mx-auto block max-h-[480px] w-full"
           vehicles={[]}
           waypoints={waypoints}
           onPick={(p) => setWaypoints((l) => [...l, { ...p, depth, speed }])}
@@ -88,7 +88,7 @@ function NewMissionForm() {
           </label>
           <button
             type="button"
-            className="ml-auto rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 disabled:opacity-40"
+            className="ml-auto rounded border border-slate-700 px-2 py-1 hover:bg-slate-800 disabled:opacity-40"
             disabled={waypoints.length === 0}
             onClick={() => setWaypoints((l) => l.slice(0, -1))}
           >
@@ -97,23 +97,23 @@ function NewMissionForm() {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+      <section className="space-y-4 card p-4 text-sm">
         <label className="block">
-          <span className="text-slate-600">Görev adı</span>
+          <span className="text-slate-300">Görev adı</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={100}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1"
+            className="mt-1 w-full rounded border border-slate-700 px-2 py-1"
             placeholder="ör. Havuz turu"
           />
         </label>
         <label className="block">
-          <span className="text-slate-600">Araç (isteğe bağlı; sonra da atanabilir)</span>
+          <span className="text-slate-300">Araç (isteğe bağlı; sonra da atanabilir)</span>
           <select
             value={vehicleId}
             onChange={(e) => setVehicleId(e.target.value)}
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1"
+            className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1"
           >
             <option value="">Atama yok (taslak)</option>
             {eligible.map((v) => (
@@ -124,7 +124,7 @@ function NewMissionForm() {
           </select>
         </label>
         <table className="w-full [&_td]:pr-2 [&_th]:pr-2">
-          <thead className="text-left text-slate-500">
+          <thead className="text-left text-slate-400">
             <tr>
               <th>#</th>
               <th>x, y</th>
@@ -135,7 +135,7 @@ function NewMissionForm() {
           </thead>
           <tbody>
             {waypoints.map((w, i) => (
-              <tr key={i} className="border-t border-slate-100">
+              <tr key={i} className="border-t border-slate-800/70">
                 <td className="py-1">{i + 1}</td>
                 <td>
                   {w.x}, {w.y}
@@ -150,7 +150,7 @@ function NewMissionForm() {
                   <button
                     type="button"
                     aria-label={`Waypoint ${i + 1} sil`}
-                    className="text-rose-600 hover:underline"
+                    className="text-rose-400 hover:underline"
                     onClick={() => setWaypoints((l) => l.filter((_, j) => j !== i))}
                   >
                     sil
@@ -161,13 +161,13 @@ function NewMissionForm() {
           </tbody>
         </table>
         {(error || create.error) && (
-          <p className="text-rose-700">{create.error ? String(create.error.message) : error}</p>
+          <p className="text-rose-400">{create.error ? String(create.error.message) : error}</p>
         )}
         <button
           type="button"
           disabled={!!error || create.isPending}
           onClick={() => create.mutate()}
-          className="w-full rounded bg-sky-700 px-3 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-40"
+          className="w-full rounded bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
         >
           {create.isPending ? "Kaydediliyor…" : vehicleId ? "Oluştur ve ata" : "Taslak oluştur"}
         </button>
@@ -178,13 +178,8 @@ function NewMissionForm() {
 
 export default function NewMissionPage() {
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <div className="mb-4 flex items-baseline gap-3">
-        <Link href="/missions" className="text-sm text-sky-700 hover:underline">
-          ← Görevler
-        </Link>
-        <h1 className="text-2xl font-semibold">Yeni görev</h1>
-      </div>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader back={{ href: "/missions", label: "Görevler" }} title="Yeni görev" description="Plana tıklayarak waypoint ekleyin, aracı seçin ve görevi atayın" />
       <RequireSession roles={["operator", "admin"]}>
         <NewMissionForm />
       </RequireSession>

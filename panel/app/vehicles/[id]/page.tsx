@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -30,8 +31,8 @@ function useNow(intervalMs = 1000) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-medium">{children}</dd>
+      <dt className="text-[11px] font-medium tracking-wider text-slate-500 uppercase">{label}</dt>
+      <dd className="mt-1 font-medium text-slate-100">{children}</dd>
     </div>
   );
 }
@@ -48,7 +49,7 @@ function VehicleAlarms({ id }: { id: string }) {
     <section className="space-y-2">
       <h2 className="font-semibold">
         Açık alarmlar{" "}
-        <Link href="/alarms" className="text-sm font-normal text-sky-700 hover:underline">
+        <Link href="/alarms" className="text-sm font-normal text-sky-400 hover:underline">
           tümü →
         </Link>
       </h2>
@@ -95,12 +96,12 @@ function VehicleView({ id }: { id: string }) {
   const last = recent?.at(-1) ?? windowQuery.data?.at(-1);
 
   if (vehicle.isError) {
-    return <p className="text-rose-700">Araç bulunamadı ya da sunucuya ulaşılamıyor: {String(vehicle.error)}</p>;
+    return <p className="text-rose-400">Araç bulunamadı ya da sunucuya ulaşılamıyor: {String(vehicle.error)}</p>;
   }
 
   return (
     <div className="space-y-4">
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section className="card p-4">
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold">{v?.name ?? id}</h2>
           {v && <StatusBadge online={v.online} />}
@@ -116,7 +117,7 @@ function VehicleView({ id }: { id: string }) {
           </Field>
           <Field label="Yetenekler">{v?.capabilities.join(", ") || "—"}</Field>
           <Field label="Kural sürümü (uygulanan)">
-            <Link href="/rules" className="text-sky-700 hover:underline">
+            <Link href="/rules" className="text-sky-400 hover:underline">
               {v ? v.configVersionApplied : "—"}
             </Link>
           </Field>
@@ -127,7 +128,7 @@ function VehicleView({ id }: { id: string }) {
             {mission ? (
               <Link
                 href={`/missions/${mission.missionId}`}
-                className="inline-flex items-center gap-2 text-sky-700 hover:underline"
+                className="inline-flex items-center gap-2 text-sky-400 hover:underline"
               >
                 {mission.name} <MissionStateBadge state={mission.state} />
               </Link>
@@ -150,7 +151,7 @@ function VehicleView({ id }: { id: string }) {
           rows={rows}
           bands={bands}
           now={now}
-          color="#0369a1"
+          color="#38bdf8"
         />
         <TelemetryChart
           title="Derinlik"
@@ -159,7 +160,7 @@ function VehicleView({ id }: { id: string }) {
           rows={rows}
           bands={bands}
           now={now}
-          color="#0f766e"
+          color="#2dd4bf"
         />
         <TelemetryChart
           title="Sıcaklık"
@@ -168,10 +169,10 @@ function VehicleView({ id }: { id: string }) {
           rows={rows}
           bands={bands}
           now={now}
-          color="#b45309"
+          color="#fbbf24"
         />
       </section>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Gri bant: panelin aracı çevrimdışı gördüğü aralık. Araç bu sürede örneklemeye devam eder ve bağlanınca biriken
         veriyi gönderir; bandın içi dolduğunda kayıp yoktur.
       </p>
@@ -183,13 +184,8 @@ export default function VehiclePage() {
   const { id } = useParams<{ id: string }>();
   const vehicleId = decodeURIComponent(id);
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <div className="mb-4 flex items-baseline gap-3">
-        <Link href="/fleet" className="text-sm text-sky-700 hover:underline">
-          ← Filo
-        </Link>
-        <h1 className="text-2xl font-semibold">{vehicleId}</h1>
-      </div>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader back={{ href: "/fleet", label: "Filo" }} title={vehicleId} description="Canlı telemetri, komutlar ve açık alarmlar" />
       <RequireSession>
         <VehicleView id={vehicleId} />
       </RequireSession>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -56,14 +57,14 @@ function MissionActions({ mission }: { mission: Mission }) {
   if (isFinished(mission.state) || !allowed) return null; // izleyici ve bulut değişiklik yapamaz (sunucu da 403/409)
 
   return (
-    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section className="space-y-3 card p-4 text-sm">
       <h2 className="font-semibold">Komutlar</h2>
       {mission.state === "draft" && (
         <div className="flex items-center gap-2">
           <select
             value={vehicleId}
             onChange={(e) => setVehicleId(e.target.value)}
-            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="flex-1 rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1"
           >
             <option value="">Araç seçin (yetenek: mission)</option>
             {eligible.map((v) => (
@@ -72,13 +73,13 @@ function MissionActions({ mission }: { mission: Mission }) {
               </option>
             ))}
           </select>
-          {button("assign", "Ata", "bg-indigo-600 text-white hover:bg-indigo-700", !vehicleId)}
+          {button("assign", "Ata", "bg-indigo-600 text-white hover:bg-indigo-500", !vehicleId)}
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {button("start", "Başlat", "bg-emerald-600 text-white hover:bg-emerald-700")}
-        {button("pause", "Duraklat", "bg-amber-500 text-white hover:bg-amber-600")}
-        {button("resume", "Sürdür", "bg-sky-600 text-white hover:bg-sky-700")}
+        {button("start", "Başlat", "bg-emerald-600 text-white hover:bg-emerald-500")}
+        {button("pause", "Duraklat", "bg-amber-500 text-white hover:bg-amber-400")}
+        {button("resume", "Sürdür", "bg-sky-600 text-white hover:bg-sky-500")}
       </div>
       <div className="flex items-center gap-2">
         <input
@@ -86,14 +87,14 @@ function MissionActions({ mission }: { mission: Mission }) {
           onChange={(e) => setReason(e.target.value)}
           placeholder="İptal nedeni (isteğe bağlı)"
           maxLength={200}
-          className="flex-1 rounded border border-slate-300 px-2 py-1"
+          className="flex-1 rounded border border-slate-700 px-2 py-1"
         />
-        {button("abort", "İptal et", "bg-rose-600 text-white hover:bg-rose-700")}
+        {button("abort", "İptal et", "bg-rose-600 text-white hover:bg-rose-500")}
       </div>
       {mission.state === "assigned" && (
-        <p className="text-xs text-slate-500">Araç görevi kabul edince Başlat etkinleşir (MissionAccepted olayı).</p>
+        <p className="text-xs text-slate-400">Araç görevi kabul edince Başlat etkinleşir (MissionAccepted olayı).</p>
       )}
-      {act.error && <p className="text-rose-700">{act.error.message}</p>}
+      {act.error && <p className="text-rose-400">{act.error.message}</p>}
     </section>
   );
 }
@@ -139,8 +140,8 @@ function MissionView({ id }: { id: string }) {
   });
   const { latest, track } = useLiveTrack(mission);
 
-  if (detail.isError) return <p className="text-rose-700">Görev alınamadı: {detail.error.message}</p>;
-  if (!mission) return <p className="text-slate-500">Yükleniyor…</p>;
+  if (detail.isError) return <p className="text-rose-400">Görev alınamadı: {detail.error.message}</p>;
+  if (!mission) return <p className="text-slate-400">Yükleniyor…</p>;
 
   const total = mission.waypoints.length;
   const reached = reachedCount(mission.state, mission.currentWaypoint, total);
@@ -148,24 +149,24 @@ function MissionView({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section className="card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-lg font-semibold">{mission.name}</h2>
           <MissionStateBadge state={mission.state} />
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-slate-400">
             Araç:{" "}
             {mission.vehicleId ? (
-              <Link href={`/vehicles/${mission.vehicleId}`} className="text-sky-700 hover:underline">
+              <Link href={`/vehicles/${mission.vehicleId}`} className="text-sky-400 hover:underline">
                 {mission.vehicleId}
               </Link>
             ) : (
               "atanmadı"
             )}
           </span>
-          <span className="ml-auto text-xs text-slate-400">sürüm {mission.version}</span>
+          <span className="ml-auto text-xs text-slate-500">sürüm {mission.version}</span>
         </div>
         <div className="mt-3">
-          <div className="mb-1 flex justify-between text-xs text-slate-500">
+          <div className="mb-1 flex justify-between text-xs text-slate-400">
             <span>
               Waypoint {reached}/{total}
             </span>
@@ -173,7 +174,7 @@ function MissionView({ id }: { id: string }) {
               Başlama {fmtTime(mission.startedAt)} · Bitiş {fmtTime(mission.finishedAt)}
             </span>
           </div>
-          <div className="h-2 overflow-hidden rounded bg-slate-100" role="progressbar" aria-valuenow={pct}>
+          <div className="h-2 overflow-hidden rounded bg-slate-800" role="progressbar" aria-valuenow={pct}>
             <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
           </div>
         </div>
@@ -183,16 +184,16 @@ function MissionView({ id }: { id: string }) {
         replay.data ? (
           <MissionReplayPlayer replay={replay.data} />
         ) : (
-          <p className="text-slate-500">
+          <p className="text-slate-400">
             {replay.isError ? `Replay alınamadı: ${replay.error.message}` : "Replay yükleniyor…"}
           </p>
         )
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-          <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <section className="card p-4">
             <h2 className="mb-2 font-semibold">Havuz planı</h2>
             <PoolMap
-              className="w-full"
+              className="mx-auto block max-h-[480px] w-full"
               waypoints={mission.waypoints}
               reached={reached}
               trail={track.flatMap((p) => (p.posX != null && p.posY != null ? [{ x: p.posX, y: p.posY }] : []))}
@@ -223,13 +224,8 @@ function MissionView({ id }: { id: string }) {
 export default function MissionPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <div className="mb-4 flex items-baseline gap-3">
-        <Link href="/missions" className="text-sm text-sky-700 hover:underline">
-          ← Görevler
-        </Link>
-        <h1 className="text-2xl font-semibold">Görev</h1>
-      </div>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader back={{ href: "/missions", label: "Görevler" }} title="Görev" description="Canlı konum, durum geçişleri ve olay kaydı" />
       <RequireSession>
         <MissionView id={id} />
       </RequireSession>

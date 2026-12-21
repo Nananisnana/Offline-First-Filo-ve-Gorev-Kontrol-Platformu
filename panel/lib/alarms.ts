@@ -9,17 +9,17 @@ export const ALARM_STATE_LABELS: Record<AlarmState, string> = {
 };
 
 export const ALARM_STATE_STYLES: Record<AlarmState, string> = {
-  raised: "bg-rose-100 text-rose-800",
-  acknowledged: "bg-amber-100 text-amber-800",
-  cleared: "bg-slate-100 text-slate-600",
+  raised: "bg-rose-500/15 text-rose-300",
+  acknowledged: "bg-amber-500/15 text-amber-300",
+  cleared: "bg-slate-800 text-slate-300",
 };
 
 export const SEVERITY_LABELS: Record<Severity, string> = { info: "bilgi", warning: "uyarı", critical: "kritik" };
 
 export const SEVERITY_STYLES: Record<Severity, string> = {
-  info: "bg-sky-100 text-sky-800",
-  warning: "bg-amber-100 text-amber-800",
-  critical: "bg-red-200 text-red-900",
+  info: "bg-sky-500/15 text-sky-300",
+  warning: "bg-amber-500/15 text-amber-300",
+  critical: "bg-red-500/20 text-red-200",
 };
 
 export const METRIC_LABELS: Record<Metric, string> = {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import PageHeader from "@/components/PageHeader";
 import { useState } from "react";
 import RequireSession from "@/components/RequireSession";
 import StatusBadge from "@/components/StatusBadge";
@@ -80,13 +81,13 @@ function toRequest(d: Draft): RuleRequest {
   };
 }
 
-const input = "mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1";
+const input = "mt-1 w-full rounded-md border border-slate-700 bg-slate-950/60 px-2 py-1";
 
 function FieldError({ errors, name }: { errors: Record<string, string[]>; name: string }) {
   const messages = Object.entries(errors)
     .filter(([k]) => k === name || k.startsWith(`${name}[`) || k.startsWith(`${name}.`))
     .flatMap(([, v]) => v);
-  return messages.length ? <span className="text-xs text-rose-700">{messages.join(" ")}</span> : null;
+  return messages.length ? <span className="text-xs text-rose-400">{messages.join(" ")}</span> : null;
 }
 
 /** Oluşturma ve düzenleme formu. Kaydedilince sunucu sürümü artırır ve kalıcı `config` mesajını yayınlar (FR-09). */
@@ -112,7 +113,7 @@ function RuleForm({ editing, onDone }: { editing: Rule | null; onDone: () => voi
 
   return (
     <form
-      className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 text-sm md:grid-cols-4"
+      className="grid gap-3 card p-4 text-sm md:grid-cols-4"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
@@ -122,7 +123,7 @@ function RuleForm({ editing, onDone }: { editing: Rule | null; onDone: () => voi
       <label>
         Kimlik
         <input
-          className={`${input} font-mono disabled:bg-slate-100`}
+          className={`${input} font-mono disabled:bg-slate-800`}
           value={d.id}
           onChange={(e) => set("id", e.target.value)}
           disabled={!!editing}
@@ -213,7 +214,7 @@ function RuleForm({ editing, onDone }: { editing: Rule | null; onDone: () => voi
         <label className="flex items-center gap-2">
           Güvenli eylem
           <select
-            className="rounded border border-slate-300 bg-white px-2 py-0.5"
+            className="rounded-md border border-slate-700 bg-slate-950/60 px-2 py-0.5"
             value={d.safeAction}
             onChange={(e) => set("safeAction", e.target.value as Draft["safeAction"])}
           >
@@ -233,16 +234,16 @@ function RuleForm({ editing, onDone }: { editing: Rule | null; onDone: () => voi
       </label>
       <div className="flex items-end justify-end gap-2 md:col-span-4">
         {save.error && !(save.error instanceof ApiError && save.error.status === 400) && (
-          <span className="mr-auto text-rose-700">{save.error.message}</span>
+          <span className="mr-auto text-rose-400">{save.error.message}</span>
         )}
-        {other.length > 0 && <span className="mr-auto text-rose-700">{other.flatMap(([, v]) => v).join(" ")}</span>}
-        <button type="button" onClick={onDone} className="rounded border border-slate-300 px-3 py-1.5">
+        {other.length > 0 && <span className="mr-auto text-rose-400">{other.flatMap(([, v]) => v).join(" ")}</span>}
+        <button type="button" onClick={onDone} className="rounded border border-slate-700 px-3 py-1.5">
           Vazgeç
         </button>
         <button
           type="submit"
           disabled={save.isPending}
-          className="rounded bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-800 disabled:opacity-40"
+          className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
         >
           Kaydet
         </button>
@@ -259,22 +260,22 @@ function AppliedVersions({ configVersion }: { configVersion: number }) {
     refetchInterval: 5000,
   });
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section className="card p-4 text-sm">
       <h2 className="font-semibold">Araçlarda uygulanan sürüm</h2>
       <ul className="mt-2 flex flex-wrap gap-3">
         {(vehicles.data ?? []).map((v) => {
           const status = configStatus(v.configVersionApplied, configVersion, v.online);
           return (
-            <li key={v.vehicleId} className="flex items-center gap-2 rounded border border-slate-200 px-3 py-1.5">
+            <li key={v.vehicleId} className="flex items-center gap-2 rounded border border-slate-800 px-3 py-1.5">
               <span className="font-medium">{v.vehicleId}</span>
               <StatusBadge online={v.online} />
               {status === "applied" ? (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">
                   ✓ sürüm {v.configVersionApplied} uygulandı
                 </span>
               ) : (
                 <span
-                  className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+                  className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-300"
                   title={status === "offline" ? "Araç bağlanınca kalıcı config mesajını alır" : "Araç uyguluyor"}
                 >
                   sürüm {v.configVersionApplied} → {configVersion}{" "}
@@ -302,14 +303,14 @@ function RulesView() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 text-sm">
-        <span className="text-slate-600">
+        <span className="text-slate-300">
           Yayınlanan kural kümesi: <b>sürüm {rules.data?.configVersion ?? "…"}</b>
         </span>
         {allowed && editing === null && (
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800"
+            className="ml-auto rounded bg-sky-600 px-3 py-1.5 text-white hover:bg-sky-500"
           >
             Yeni kural
           </button>
@@ -322,10 +323,10 @@ function RulesView() {
           onDone={() => setEditing(null)}
         />
       )}
-      {rules.error && <p className="text-rose-700">{rules.error.message}</p>}
-      {remove.error && <p className="text-rose-700">{remove.error.message}</p>}
-      <table className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
-        <thead className="bg-slate-50 text-left text-slate-500">
+      {rules.error && <p className="text-rose-400">{rules.error.message}</p>}
+      {remove.error && <p className="text-rose-400">{remove.error.message}</p>}
+      <table className="w-full overflow-hidden card text-sm">
+        <thead className="bg-slate-800/40 text-left text-slate-400">
           <tr>
             <th className="px-3 py-2">Kimlik</th>
             <th className="px-3 py-2">Koşul</th>
@@ -338,7 +339,7 @@ function RulesView() {
         </thead>
         <tbody>
           {(rules.data?.rules ?? []).map((r) => (
-            <tr key={r.id} className="border-t border-slate-100">
+            <tr key={r.id} className="border-t border-slate-800/70">
               <td className="px-3 py-2 font-mono text-xs">{r.id}</td>
               <td className="px-3 py-2 font-mono text-xs">{conditionText(r)}</td>
               <td className="px-3 py-2 text-xs">
@@ -354,12 +355,12 @@ function RulesView() {
               <td className="space-x-2 px-3 py-2 text-right whitespace-nowrap">
                 {allowed && (
                   <>
-                    <button type="button" className="text-sky-700 hover:underline" onClick={() => setEditing(r)}>
+                    <button type="button" className="text-sky-400 hover:underline" onClick={() => setEditing(r)}>
                       Düzenle
                     </button>
                     <button
                       type="button"
-                      className="text-rose-700 hover:underline disabled:opacity-40"
+                      className="text-rose-400 hover:underline disabled:opacity-40"
                       disabled={remove.isPending}
                       onClick={() => {
                         if (window.confirm(`"${r.id}" kuralı silinsin mi? Açık alarmları araçta temizlenir.`))
@@ -375,7 +376,7 @@ function RulesView() {
           ))}
           {rules.isSuccess && rules.data.rules.length === 0 && (
             <tr>
-              <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
+              <td colSpan={7} className="px-3 py-6 text-center text-slate-400">
                 Kural yok.
               </td>
             </tr>
@@ -383,7 +384,7 @@ function RulesView() {
         </tbody>
       </table>
       {rules.data && <AppliedVersions configVersion={rules.data.configVersion} />}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Kurallar bildirimseldir (ADR-09): araç her örnekte yerel olarak değerlendirir, bağlantı gerekmez. Değişiklik
         sürümü artırır ve araçlara kalıcı (retained) <code>config</code> mesajıyla gider; çevrimdışı araç bağlanınca
         alır.
@@ -394,8 +395,8 @@ function RulesView() {
 
 export default function RulesPage() {
   return (
-    <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-2xl font-semibold">Kurallar</h1>
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader title="Kurallar" description="Araçlara dağıtılan eşik kuralları ve araçlarda uygulanan sürüm" />
       <RequireSession>
         <RulesView />
       </RequireSession>

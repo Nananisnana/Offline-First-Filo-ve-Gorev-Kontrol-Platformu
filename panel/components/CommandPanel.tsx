@@ -9,19 +9,19 @@ import type { CommandStatus, VehicleCommand } from "@/lib/types";
 // Bu uçtan yalnız güvenli eylemler ve ping gönderilir; görev komutlarını Missions modülü üretir.
 // `requires`: komutun gerektirdiği araç yeteneği (ajanın gerçeklediği arayüzden türer, ADR-08).
 const ACTIONS = [
-  { type: "vehicle.stop", label: "Dur", requires: "safe_action", style: "bg-rose-600 hover:bg-rose-700" },
-  { type: "vehicle.surface", label: "Yüzeye çık", requires: "safe_action", style: "bg-amber-500 hover:bg-amber-600" },
-  { type: "agent.ping", label: "Ping", requires: "telemetry", style: "bg-slate-600 hover:bg-slate-700" },
+  { type: "vehicle.stop", label: "Dur", requires: "safe_action", style: "bg-rose-600 hover:bg-rose-500" },
+  { type: "vehicle.surface", label: "Yüzeye çık", requires: "safe_action", style: "bg-amber-500 hover:bg-amber-400" },
+  { type: "agent.ping", label: "Ping", requires: "telemetry", style: "bg-slate-700 hover:bg-slate-600" },
 ] as const;
 
 const STATUS_STYLES: Record<CommandStatus, string> = {
-  pending: "bg-slate-100 text-slate-700",
-  sent: "bg-indigo-100 text-indigo-800",
-  accepted: "bg-sky-100 text-sky-800",
-  executed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-200 text-red-900",
-  rejected: "bg-rose-100 text-rose-800",
-  expired: "bg-amber-100 text-amber-800",
+  pending: "bg-slate-800 text-slate-200",
+  sent: "bg-indigo-500/15 text-indigo-300",
+  accepted: "bg-sky-500/15 text-sky-300",
+  executed: "bg-emerald-500/15 text-emerald-300",
+  failed: "bg-red-500/20 text-red-200",
+  rejected: "bg-rose-500/15 text-rose-300",
+  expired: "bg-amber-500/15 text-amber-300",
 };
 
 const STATUS_LABELS: Record<CommandStatus, string> = {
@@ -60,7 +60,7 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
   const hidden = ACTIONS.length - actions.length;
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <section className="card p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-2 font-semibold">Komutlar</h2>
         {allowed && (
@@ -76,7 +76,7 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
                 {a.label}
               </button>
             ))}
-            <label className="ml-auto text-slate-600">
+            <label className="ml-auto text-slate-300">
               Geçerlilik (sn){" "}
               <input
                 type="number"
@@ -84,14 +84,14 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
                 max={3600}
                 value={ttl}
                 onChange={(e) => setTtl(e.target.valueAsNumber)}
-                className="w-20 rounded border border-slate-300 px-1 py-0.5"
+                className="w-20 rounded border border-slate-700 px-1 py-0.5"
               />
             </label>
           </>
         )}
       </div>
-      {send.error && <p className="mt-2 text-rose-700">{send.error.message}</p>}
-      <p className="mt-1 text-xs text-slate-500">
+      {send.error && <p className="mt-2 text-rose-400">{send.error.message}</p>}
+      <p className="mt-1 text-xs text-slate-400">
         {cloud && "Bulut örneğinden komut gönderilmez ve komut geçmişi buluta aktarılmaz (ADR-07). "}
         {!allowed && !cloud && "Komut göndermek için operatör rolü gerekir. "}
         {allowed && hidden > 0 && "Bu araç acil eylem (dur, yüzeye çık) desteklemiyor; o düğmeler gizlendi. "}
@@ -99,7 +99,7 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
         yürütmez (expired).
       </p>
       <table className="mt-3 w-full">
-        <thead className="text-left text-slate-500">
+        <thead className="text-left text-slate-400">
           <tr>
             <th className="py-1">Zaman</th>
             <th>Komut</th>
@@ -110,7 +110,7 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
         </thead>
         <tbody>
           {(history.data ?? []).map((c) => (
-            <tr key={c.cmdId} className="border-t border-slate-100">
+            <tr key={c.cmdId} className="border-t border-slate-800/70">
               <td className="py-1 font-mono text-xs">{new Date(c.issuedAt).toLocaleTimeString("tr-TR")}</td>
               <td className="font-mono text-xs">{c.type}</td>
               <td>
@@ -118,13 +118,13 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
                   {STATUS_LABELS[c.status]}
                 </span>
               </td>
-              <td className="text-xs text-slate-600">{c.ackDetail ?? "—"}</td>
-              <td className="font-mono text-xs text-slate-500">{new Date(c.expiresAt).toLocaleTimeString("tr-TR")}</td>
+              <td className="text-xs text-slate-300">{c.ackDetail ?? "—"}</td>
+              <td className="font-mono text-xs text-slate-400">{new Date(c.expiresAt).toLocaleTimeString("tr-TR")}</td>
             </tr>
           ))}
           {history.isSuccess && history.data.length === 0 && (
             <tr>
-              <td colSpan={5} className="py-3 text-center text-slate-500">
+              <td colSpan={5} className="py-3 text-center text-slate-400">
                 Henüz komut yok.
               </td>
             </tr>
