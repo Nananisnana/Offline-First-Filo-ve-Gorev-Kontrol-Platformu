@@ -1,0 +1,13 @@
+<Project>
+  <!-- Bütün modüller için ortak ayarlar. Bir modül yalnız SharedKernel ve Contracts'a
+       referans verir; başka bir modüle referans vermek derleyici düzeyinde mümkün değildir. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../FleetControl.SharedKernel/FleetControl.SharedKernel.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../FleetControl.Contracts/FleetControl.Contracts.csproj" />
+    <!-- Tablo tanımları gömülü SQL dosyalarında; SqlMigrator sırayla uygular -->
+    <EmbeddedResource Include="Migrations/*.sql" />
+    <InternalsVisibleTo Include="FleetControl.Tests" />
+  </ItemGroup>
+</Project>

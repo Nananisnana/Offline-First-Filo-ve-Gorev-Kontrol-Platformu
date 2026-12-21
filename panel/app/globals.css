@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Görsel tasarım işi yapılmaz (plan 6.7): sade, okunaklı varsayılanlar */
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

@@ -1,0 +1,70 @@
+# Ajan için otomatik mimari kurallar (plan bölüm 5.2). `lint-imports` ile çalışır.
+[importlinter]
+root_package = fleet_agent
+
+[importlinter:contract:p1]
+name = P1 Çekirdek somut adaptörleri import etmez (yalnız adapters.registry eder)
+type = forbidden
+source_modules =
+    fleet_agent.runtime
+    fleet_agent.sampler
+    fleet_agent.uplink
+    fleet_agent.outbox
+    fleet_agent.rules
+    fleet_agent.commands
+    fleet_agent.config_sync
+# adapters altındaki her modül (sim, replay ve ileride eklenecekler) yasak; tek istisna registry.
+# Böylece yeni bir adaptör eklemek bu dosyayı değiştirmez (NFR-2).
+forbidden_modules =
+    fleet_agent.adapters.*
+ignored_imports =
+    fleet_agent.** -> fleet_agent.adapters.registry
+# runtime → adapters.registry → adapters.sim dolaylı yolu bilinçli olarak serbest:
+# somut sınıfı adından üreten tek yer registry'dir (Factory).
+allow_indirect_imports = True
+unmatched_ignored_imports_alerting = none
+
+[importlinter:contract:p2]
+name = P2 Adaptörler uplink, outbox ve runtime'ı import etmez
+type = forbidden
+source_modules =
+    fleet_agent.adapters
+forbidden_modules =
+    fleet_agent.uplink
+    fleet_agent.outbox
+    fleet_agent.runtime
+
+[importlinter:contract:p3-models]
+name = P3a models hiçbir iç modülü import etmez
+type = forbidden
+source_modules =
+    fleet_agent.models
+forbidden_modules =
+    fleet_agent.ports
+    fleet_agent.config
+    fleet_agent.runtime
+    fleet_agent.sampler
+    fleet_agent.uplink
+    fleet_agent.outbox
+    fleet_agent.config_sync
+    fleet_agent.rules
+    fleet_agent.commands
+    fleet_agent.adapters
+    fleet_agent.main
+
+[importlinter:contract:p3-ports]
+name = P3b ports yalnız models'teki veri tiplerine bağımlıdır
+type = forbidden
+source_modules =
+    fleet_agent.ports
+forbidden_modules =
+    fleet_agent.config
+    fleet_agent.runtime
+    fleet_agent.sampler
+    fleet_agent.uplink
+    fleet_agent.outbox
+    fleet_agent.config_sync
+    fleet_agent.rules
+    fleet_agent.commands
+    fleet_agent.adapters
+    fleet_agent.main

@@ -1,0 +1,12 @@
+# Kontrol düzlemi bütün filo konularını okur ve yazar
+user control-plane
+topic readwrite fleet/#
+
+# Her araç yalnız kendi konularına yazar ve yalnız kendi komut/config konularını okur.
+# %u = MQTT kullanıcı adı = vehicleId. veh-02 kimliği veh-01'in konusuna yazamaz (NFR-3).
+pattern write fleet/%u/telemetry
+pattern write fleet/%u/events
+pattern write fleet/%u/state
+pattern write fleet/%u/cmd-ack
+pattern read fleet/%u/cmd
+pattern read fleet/%u/config

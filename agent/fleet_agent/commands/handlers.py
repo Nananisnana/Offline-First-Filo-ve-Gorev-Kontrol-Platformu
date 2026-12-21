@@ -1,0 +1,1 @@
+"""Komutlar (Faz 3)."""

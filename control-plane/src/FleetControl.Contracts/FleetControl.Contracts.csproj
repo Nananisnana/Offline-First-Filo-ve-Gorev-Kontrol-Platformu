@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Modüllerin dışa açık arayüzleri (Facade), DTO'ları ve entegrasyon olayları.
+       Yalnız SharedKernel'e bağımlıdır (mimari test A5). -->
+  <ItemGroup>
+    <ProjectReference Include="../FleetControl.SharedKernel/FleetControl.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

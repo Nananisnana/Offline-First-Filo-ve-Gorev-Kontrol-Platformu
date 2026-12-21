@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Teknik yapı taşları: modül sözleşmesi, olay yolu, MQTT/canlı itme soyutlamaları, saat, migration.
+       Hiçbir projeye referans vermez. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="dbup-postgresql" />
+    <InternalsVisibleTo Include="FleetControl.Tests" />
+  </ItemGroup>
+</Project>

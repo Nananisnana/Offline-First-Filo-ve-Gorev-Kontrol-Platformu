@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>FleetControl.Modules.Alarms</RootNamespace>
+  </PropertyGroup>
+</Project>
