@@ -4,12 +4,17 @@
   broker'daki kalıcı oturumda bekler.
 - LWT: bağlantı beklenmedik koparsa broker ``fleet/{id}/state``'e ``online=false`` yazar (retained).
 - Bağlantı hatasında üstel bekleme ile yeniden bağlanır.
+- ``Drainer`` outbox'ı boşaltır: önce olaylar ve komut onayları, sonra 200'lük telemetri; aynı anda
+  en çok 4 onaysız mesaj. Satır yalnız PUBACK gelince ``acked`` olur (ADR-05).
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+import contextlib
+import time
+from collections.abc import Awaitable, Callable
+from typing import Protocol
 
 import aiomqtt
 import structlog
@@ -18,13 +23,19 @@ from paho.mqtt.properties import Properties
 
 from fleet_agent.backoff import Backoff
 from fleet_agent.config import AgentSettings
-from fleet_agent.models import StateMessage
+from fleet_agent.models import EventRecord, EventsMessage, SampleRecord, StateMessage, TelemetryMessage
+from fleet_agent.outbox import KIND_CMD_ACK, KIND_EVENT, KIND_TELEMETRY, Batch, Outbox
 
 log = structlog.get_logger("uplink")
 
 SESSION_EXPIRY_S = 7 * 24 * 3600
 KEEPALIVE_S = 5
 PUBLISH_TIMEOUT_S = 10.0
+MAX_INFLIGHT = 4
+DRAIN_LOG_THRESHOLD = 50
+"""Bu kadar ya da daha fazla satır birikmişse, yetişildiğinde ``outbox_drained`` bildirilir."""
+CAUGHT_UP_ROWS = 5
+"""Bekleyen satır bu sayıya inince kuyruğa yetişilmiş sayılır (örnekleme sürdüğü için tam 0 beklenmez)."""
 
 
 class NotConnectedError(RuntimeError):
@@ -105,3 +116,135 @@ class Uplink:
 
     async def publish_state(self) -> None:
         await self.publish("state", self._state_provider().to_json(), retain=True)
+
+
+# --- Boşaltma ----------------------------------------------------------------------------------
+
+
+class Publisher(Protocol):
+    """Drainer'ın gördüğü bağlantı yüzü (test için sahte gerçekleme verilebilir)."""
+
+    connected: asyncio.Event
+
+    async def publish(self, suffix: str, payload: str, *, retain: bool = False) -> None: ...
+
+
+_SUFFIX = {KIND_TELEMETRY: "telemetry", KIND_EVENT: "events", KIND_CMD_ACK: "cmd-ack"}
+
+
+def encode_batch(vehicle_id: str, batch: Batch, sent_at_ms: int) -> tuple[str, str]:
+    """Outbox satırlarını MQTT mesajına çevirir: (konu son eki, JSON gövde)."""
+    if batch.kind == KIND_TELEMETRY:
+        samples = [SampleRecord.model_validate_json(r.payload) for r in batch.rows]
+        msg = TelemetryMessage(vehicle_id=vehicle_id, sent_at=sent_at_ms, samples=samples)
+        return _SUFFIX[KIND_TELEMETRY], msg.to_json()
+    if batch.kind == KIND_EVENT:
+        events = [EventRecord.model_validate_json(r.payload) for r in batch.rows]
+        return _SUFFIX[KIND_EVENT], EventsMessage(vehicle_id=vehicle_id, events=events).to_json()
+    if batch.kind == KIND_CMD_ACK:
+        return _SUFFIX[KIND_CMD_ACK], batch.rows[0].payload
+    raise ValueError(f"bilinmeyen outbox türü: {batch.kind}")
+
+
+class Drainer:
+    """Bağlantı sürdükçe outbox'ı boşaltır.
+
+    Her bağlantı bir "oturum"dur: imleçler sıfırdan başlar, yani önceki bağlantıda gönderilmiş ama
+    onayı gelmemiş satırlar yeniden gönderilir (en az bir kez teslim; tekilliği sunucu sağlar).
+    İlk gönderim hatasında oturum biter; yoldaki gönderimler iptal edilir, satırları onaysız kalır.
+    """
+
+    def __init__(
+        self,
+        outbox: Outbox,
+        link: Publisher,
+        vehicle_id: str,
+        *,
+        max_inflight: int = MAX_INFLIGHT,
+        idle_wait_s: float = 1.0,
+        on_drained: Callable[[], Awaitable[None]] | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        if max_inflight < 1:
+            raise ValueError("max_inflight >= 1 olmalı")
+        self.outbox = outbox
+        self.link = link
+        self.vehicle_id = vehicle_id
+        self.max_inflight = max_inflight
+        self.idle_wait_s = idle_wait_s
+        self._on_drained = on_drained
+        self._clock = clock
+        self._inflight = 0
+        self._backlog_peak = 0
+        self._backlog_since = 0.0
+        self.max_inflight_seen = 0
+        self.messages_sent = 0
+
+    async def run(self) -> None:
+        while True:
+            await self.link.connected.wait()
+            try:
+                await self.drain_session()
+            except* NotConnectedError as group:
+                log.info("drain_paused", error=str(group.exceptions[0]), pending=self.outbox.pending_count)
+            except* Exception:
+                # Beklenmeyen hata (ör. bozuk satır, disk) boşaltmayı öldürmez; loglanır ve yeniden denenir.
+                log.exception("drain_failed", pending=self.outbox.pending_count)
+            # Bağlantı bayrağı henüz düşmediyse hemen yeniden denememek için kısa bekleme.
+            await asyncio.sleep(0.5)
+
+    async def drain_session(self) -> None:
+        sem = asyncio.Semaphore(self.max_inflight)
+        cursor_priority = 0
+        cursor_telemetry = 0
+        # Süre bağlantı anından ölçülür: "bağlanınca biriken kuyruk kaç saniyede boşaldı" (NFR-1).
+        self._backlog_peak = 0
+        self._track_backlog()
+        async with asyncio.TaskGroup() as tg:
+            while True:
+                await sem.acquire()
+                self.outbox.changed.clear()
+                batch = await self.outbox.next_batch(
+                    after_priority=cursor_priority, after_telemetry=cursor_telemetry
+                )
+                if batch is None:
+                    sem.release()
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(self.outbox.changed.wait(), self.idle_wait_s)
+                    continue
+                if batch.kind == KIND_TELEMETRY:
+                    cursor_telemetry = batch.last_id
+                else:
+                    cursor_priority = batch.last_id
+                self._track_backlog()
+                tg.create_task(self._send(batch, sem))
+
+    def _track_backlog(self) -> None:
+        pending = self.outbox.pending_count
+        if pending > self._backlog_peak:
+            if self._backlog_peak == 0:
+                self._backlog_since = self._clock()
+            self._backlog_peak = pending
+
+    async def _send(self, batch: Batch, sem: asyncio.Semaphore) -> None:
+        self._inflight += 1
+        self.max_inflight_seen = max(self.max_inflight_seen, self._inflight)
+        try:
+            suffix, payload = encode_batch(self.vehicle_id, batch, int(self._clock() * 1000))
+            await self.link.publish(suffix, payload)
+            await self.outbox.mark_acked(batch)
+            self.messages_sent += 1
+            if self._backlog_peak and self.outbox.pending_count <= CAUGHT_UP_ROWS:
+                peak, since = self._backlog_peak, self._backlog_since
+                self._backlog_peak = 0
+                if peak >= DRAIN_LOG_THRESHOLD:
+                    await self._drained(peak, self._clock() - since)
+        finally:
+            self._inflight -= 1
+            sem.release()
+
+    async def _drained(self, rows: int, duration_s: float) -> None:
+        log.info("outbox_drained", rows=rows, duration_s=round(duration_s, 2))
+        if self._on_drained is not None:
+            with contextlib.suppress(NotConnectedError):
+                await self._on_drained()

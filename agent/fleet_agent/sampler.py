@@ -20,7 +20,9 @@ log = structlog.get_logger("sampler")
 
 
 class SampleSink(Protocol):
-    async def add_sample(self, sample: TelemetrySample) -> None: ...
+    """Örneğin yazılacağı yer. Çalışma zamanında ``Outbox``; testte basit bir liste."""
+
+    async def add_sample(self, sample: TelemetrySample) -> object: ...
 
 
 class Sampler:

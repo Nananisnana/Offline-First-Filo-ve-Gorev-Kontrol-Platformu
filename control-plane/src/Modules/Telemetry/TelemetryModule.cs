@@ -29,6 +29,9 @@ public sealed class TelemetryModule : IModule
         services.AddSingleton<StoreTelemetryBatch>();
         services.AddHostedService<TelemetryWriterService>();
         services.AddSingleton<IMqttInboundHandler, TelemetryMqttHandler>();
+
+        services.AddScoped<IDroppedRangeStore, EfDroppedRangeStore>();
+        services.AddSingleton<IMqttInboundHandler, DataDroppedMqttHandler>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

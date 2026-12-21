@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using FleetControl.Contracts.Fleet;
 using FleetControl.Host.Composition;
 using FleetControl.Host.Diagnostics;
 using FleetControl.Host.Health;
@@ -27,7 +28,12 @@ var instance = InstanceOptions.From(builder.Configuration);
 builder.Services.AddSingleton(instance);
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
-builder.Services.AddSingleton<ILivePush, NullLivePush>();
+
+// --- Canlı itme: SignalR (Adapter: IHubContext → ILivePush) + olay yolundan panele Observer ---
+builder.Services.AddSignalR()
+    .AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+builder.Services.AddSingleton<ILivePush, SignalRLivePush>();
+builder.Services.AddScoped<IEventHandler<VehiclePresenceChanged>, LiveEventForwarder>();
 builder.Services.AddFleetDatabase(builder.Configuration);
 var health = builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
@@ -67,6 +73,7 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.MapControllers();
+app.MapHub<FleetHub>(FleetHub.Path);
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 app.MapGet("/api/system/info", (InstanceOptions inst) => Results.Ok(new

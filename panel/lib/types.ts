@@ -25,3 +25,19 @@ export type TelemetryPoint = {
   posY: number | null;
   tempC: number | null;
 };
+
+// SignalR (/hubs/fleet) ile gelen canlı mesajlar. Kaynak: control-plane Host/Live.
+
+/** Araç çevrimiçi/çevrimdışı oldu (LWT ya da yeni bağlantı). `at` sunucunun fark ettiği an. */
+export type PresenceEvent = {
+  vehicleId: string;
+  online: boolean;
+  at: string;
+  reason: string | null;
+};
+
+/** Bir telemetri turunun araç başına son örneği. Yalnız `vehicle:{id}` grubuna abone olana gelir. */
+export type VehicleTickMessage = {
+  vehicleId: string;
+  point: TelemetryPoint;
+};

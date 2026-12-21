@@ -6,6 +6,9 @@ using Microsoft.Extensions.Logging;
 
 namespace FleetControl.Modules.Telemetry.Application;
 
+/// <summary>Panele itilen canlı örnek: hangi araca ait olduğu + son nokta.</summary>
+internal sealed record VehicleTickMessage(string VehicleId, TelemetryPoint Point);
+
 /// <summary>
 /// Kullanım senaryosu: bir telemetri turunu sakla, araç başına son örneği panele it,
 /// araç başına bir <see cref="TelemetryStored"/> olayı yayınla.
@@ -26,7 +29,7 @@ internal sealed class StoreTelemetryBatch(
             var last = group.MaxBy(r => r.Seq)!;
             try
             {
-                await live.ToVehicleAsync(group.Key, VehicleTick, ToPoint(last), ct);
+                await live.ToVehicleAsync(group.Key, VehicleTick, new VehicleTickMessage(group.Key, ToPoint(last)), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

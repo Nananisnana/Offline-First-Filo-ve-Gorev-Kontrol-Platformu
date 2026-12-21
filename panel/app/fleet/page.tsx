@@ -5,25 +5,32 @@ import PoolMap from "@/components/PoolMap";
 import RequireSession from "@/components/RequireSession";
 import VehicleCard from "@/components/VehicleCard";
 import { apiGet } from "@/lib/api";
+import { useVehicleSubscription } from "@/lib/fleetHub";
+import { useLiveStore } from "@/lib/liveStore";
 import type { TelemetryPoint, Vehicle } from "@/lib/types";
 
-// Faz 1: kısa aralıklı yoklama. Faz 2'de SignalR canlı itmesine geçilir.
+const newest = (a?: TelemetryPoint, b?: TelemetryPoint) => (!a ? b : !b ? a : a.seq >= b.seq ? a : b);
+
+// Canlı veri SignalR'dan gelir (VehicleTick, VehiclePresenceChanged). REST yalnız ilk yükleme ve
+// seyrek tazeleme içindir (bekleyen outbox ve son görülme alanları state mesajıyla 10 sn'de bir değişir).
 function FleetView() {
   const vehicles = useQuery({
     queryKey: ["vehicles"],
     queryFn: () => apiGet<Vehicle[]>("/api/vehicles"),
-    refetchInterval: 2000,
+    refetchInterval: 5000,
   });
-
   const list = vehicles.data ?? [];
-  const latest = useQueries({
+  useVehicleSubscription(list.map((v) => v.vehicleId));
+
+  const initial = useQueries({
     queries: list.map((v) => ({
       queryKey: ["latest", v.vehicleId],
       queryFn: () => apiGet<TelemetryPoint>(`/api/vehicles/${v.vehicleId}/telemetry/latest`),
-      refetchInterval: 1000,
+      staleTime: Infinity,
     })),
   });
-  const latestById = new Map(list.map((v, i) => [v.vehicleId, latest[i]?.data]));
+  const live = useLiveStore((s) => s.latest);
+  const latestById = new Map(list.map((v, i) => [v.vehicleId, newest(live[v.vehicleId], initial[i]?.data)]));
 
   if (vehicles.isError) {
     return <p className="text-rose-700">Kontrol düzlemine ulaşılamıyor: {String(vehicles.error)}</p>;

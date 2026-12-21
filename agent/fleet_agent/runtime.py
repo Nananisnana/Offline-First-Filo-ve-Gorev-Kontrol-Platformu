@@ -3,6 +3,9 @@
 Somut adaptörü registry üretir (Factory); runtime yalnız ``TelemetrySource`` arayüzünü görür.
 ``AgentRuntime`` bütün bileşenleri tanıyan tek sınıftır; bileşim kökü olduğu için SRP'den
 bilinçli bir istisna olarak kabul edildi (plan bölüm 5).
+
+Veri akışı (ADR-05): ``Sampler`` → ``Outbox`` (disk) → ``Drainer`` → ``Uplink`` (MQTT).
+Sampler ağın durumunu bilmez; bağlantı yokken de diske yazmaya devam eder.
 """
 
 from __future__ import annotations
@@ -16,15 +19,16 @@ import structlog
 from fleet_agent import __version__
 from fleet_agent.adapters.registry import AdapterRegistry
 from fleet_agent.config import AgentSettings
-from fleet_agent.direct_publisher import DirectPublisher
 from fleet_agent.models import StateMessage
+from fleet_agent.outbox import Outbox
 from fleet_agent.ports import capabilities_of
 from fleet_agent.sampler import Sampler
-from fleet_agent.uplink import NotConnectedError, Uplink
+from fleet_agent.uplink import Drainer, NotConnectedError, Uplink
 
 log = structlog.get_logger("runtime")
 
 STATE_INTERVAL_S = 10.0
+PURGE_INTERVAL_S = 60.0
 
 
 class AgentRuntime:
@@ -32,9 +36,12 @@ class AgentRuntime:
         self.settings = settings
         self.source = AdapterRegistry.create(settings.adapter, settings)
         self.capabilities = capabilities_of(self.source)
+        self.outbox = Outbox(settings.outbox_path, telemetry_cap=settings.outbox_telemetry_cap)
         self.uplink = Uplink(settings, state_provider=self.current_state)
-        self.sink = DirectPublisher(self.uplink)
-        self.sampler = Sampler(self.source, self.sink, settings.sample_interval_s)
+        self.drainer = Drainer(
+            self.outbox, self.uplink, settings.vehicle_id, on_drained=self.uplink.publish_state
+        )
+        self.sampler = Sampler(self.source, self.outbox, settings.sample_interval_s)
 
     def current_state(self) -> StateMessage:
         return StateMessage(
@@ -43,17 +50,34 @@ class AgentRuntime:
             agent_version=__version__,
             adapter=self.source.name,
             capabilities=self.capabilities,
-            last_seq=self.sink.last_seq,
-            pending_outbox=0,
+            last_seq=self.outbox.last_telemetry_seq,
+            pending_outbox=self.outbox.pending_count,
             config_version=0,
         )
 
     async def _report_state(self) -> None:
+        """10 sn'de bir durum yayını; bağlantı yokken biriken kuyruğu günlüğe yazar."""
         while True:
             await asyncio.sleep(STATE_INTERVAL_S)
             if self.uplink.connected.is_set():
                 with contextlib.suppress(NotConnectedError):
                     await self.uplink.publish_state()
+            else:
+                log.info(
+                    "offline_buffering",
+                    pending=self.outbox.pending_count,
+                    last_seq=self.outbox.last_telemetry_seq,
+                )
+
+    async def _purge_acked(self) -> None:
+        while True:
+            await asyncio.sleep(PURGE_INTERVAL_S)
+            try:
+                removed = await self.outbox.purge_acked()
+                if removed:
+                    log.debug("outbox_purged", rows=removed)
+            except Exception:
+                log.exception("outbox_purge_failed")
 
     async def run(self) -> None:
         log.info(
@@ -62,14 +86,18 @@ class AgentRuntime:
             capabilities=self.capabilities,
             interval_s=self.settings.sample_interval_s,
         )
+        await self.outbox.open()
         await self.source.start()
         try:
             async with asyncio.TaskGroup() as tg:
                 tg.create_task(self.uplink.run(), name="uplink")
+                tg.create_task(self.drainer.run(), name="drainer")
                 tg.create_task(self.sampler.run(), name="sampler")
                 tg.create_task(self._report_state(), name="state-reporter")
+                tg.create_task(self._purge_acked(), name="outbox-purge")
         finally:
             await self.source.stop()
+            await self.outbox.close()
             log.info("agent_stopped")
 
 

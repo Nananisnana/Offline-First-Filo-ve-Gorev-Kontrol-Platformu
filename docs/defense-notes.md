@@ -83,3 +83,52 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *Aynı örnek iki kez gelirse?* `(vehicle_id, seq)` birincil anahtarı; ikinci ekleme sessizce atlanır. Testle gösterildi.
 - *Araç başka bir aracın verisini yazabilir mi?* Hayır: broker ACL'i (135 Not authorized) + sunucu konudaki kimliği kullanır.
 - *Sunucu araca nasıl ulaşıyor?* Ulaşmıyor: araç broker'a bağlanır, sunucu da broker'a bağlanır (ADR-06).
+
+## Faz 2 — Outbox + canlı + partition (21 Aralık 2026)
+
+**Ne yaptık**
+
+- Ajan: `Outbox` (aiosqlite, WAL; `outbox`, `kv`, `processed_commands` tabloları), kalıcı sayaçlar (`telemetry_seq`, `event_seq`), tavan + `DataDropped` olayı; `Drainer` (önce olaylar/onaylar, sonra 200'lük telemetri, en çok 4 onaysız mesaj, PUBACK → `acked`), 60 sn'de bir onaylıların silinmesi; `state` mesajında gerçek `lastSeq` ve `pendingOutbox`; geçici `DirectPublisher` silindi.
+- Kontrol düzlemi: `FleetHub` (`/hubs/fleet`, gruplar `fleet` ve `vehicle:{id}`), `SignalRLivePush` (Adapter), `LiveEventForwarder` (Observer: `VehiclePresenceChanged` → panel); `VehicleTick` artık araç kimliğini taşır; `fleet/+/events` içinden `DataDropped` olayları `telemetry.dropped_ranges`'e yinelemeye dayanıklı yazılır (`event_id` birincil anahtar).
+- Panel: tek SignalR bağlantısı (`useFleetHub`, hiç vazgeçmeyen yeniden bağlanma, yeniden bağlanınca abonelikleri ve listeleri tazeler), zustand ile canlı durum; `/fleet` canlı; `/vehicles/[id]`: son 10 dk batarya/derinlik/sıcaklık grafikleri (x ekseni örneğin kendi zaman damgası), çevrimdışı aralık gri bant, 5 sn'den uzun veri yokluğu çizgide boşluk.
+- Araçlar: `tools/check_integrity.py` (boşluk, kopya, bildirilmiş düşürme, kayıp; araç `lastSeq` karşılaştırması), `tools/partition_test.py` (kes → çevrimdışı tespiti → bekle → bağla → boşalma → denetim → JSON).
+- Compose: kontrol düzlemi sağlık denetimi (`/health/ready`); araçlar kontrol düzlemi hazır olunca başlar; `veh-01` 5 Hz.
+- CI: `e2e` işi (compose + 3 araç çevrimiçi + 30 sn partition + bütünlük; ölçüm dosyası ve günlükler artefakt).
+- Belgeler: ADR-05, `docs/diagrams/seq-telemetri.md`, `docs/diagrams/seq-kesinti.md`, mimari belgesine ajan içi yapı ve canlı yol.
+- Testler: ajan 48 (outbox 11, drainer 6 dahil), .NET 74 (SignalR uçtan uca 3, DataDropped 2 entegrasyon testi dahil).
+
+**Bitti ölçütü:** 5 dk'lık partition testi `lost=0 gaps=0 dups=0`; ölçüm dosyası repoda; çekirdek demo çalışıyor.
+
+**Neden böyle**
+
+- *Outbox neden SQLite, neden MQTT istemcisinin kendi kuyruğu değil?* İstemci kuyruğu bellekte: süreç çökünce gider, derinliği ölçülemez, yeniden bağlanırken yeni istemci nesnesi eskisinin kuyruğunu görmez. SQLite tek dosya, sunucusuz, işlem (transaction) destekli; WAL ile okuma yazmayı bloklamaz.
+- *Sayaç neden ayrı `kv` tablosunda?* Onaylanan satırlar silinir; sayacı `max(seq)`'ten türetmek, kuyruk boşken yeniden başlatmada sayacı geri sardırırdı. Sayaç satır ekleme ile aynı işlemde güncellenir: "satır var ama sayaç ilerlememiş" durumu olamaz.
+- *Neden en çok 4 onaysız mesaj?* Tek tek göndermek her mesajda bir gidiş-dönüş bekletir (boşaltma yavaşlar); sınırsız göndermek broker'ın istemci başına uçuştaki mesaj sınırına ve belleğe yüklenir. 4 × 200 = 800 örnek yolda.
+- *Neden önce olaylar?* Alarm ve görev olayları (Faz 3-4) operatör için telemetriden önemli; 1.500 örneğin arkasında beklememeli.
+- *Bağlantı kopunca yoldaki mesajlar ne olur?* Satırlar onaysız kalır; sonraki bağlantıda imleç sıfırdan başlar, yeniden gönderilir. Broker almış ama PUBACK kaybolmuşsa sunucuya iki kez gelir; `(vehicle_id, seq)` tekilliği ikinciyi atlar. "En az bir kez + tekillik = pratikte tam bir kez".
+- *`asyncio.shield` neden?* Bağlantı kopunca boşaltma oturumundaki görevler iptal edilir. İptal, başlamış bir onay işlemini commit'siz bırakıyordu: aynı bağlantı kendi commit'lenmemiş güncellemesini gördüğü için satır bir daha gönderilmiyor, bekleyen sayısı hiç sıfırlanmıyordu. Birim testi (`test_iptal_edilen_onay_yarim_kalmaz`) yakaladı; korumasız sürümde başarısız olduğu doğrulandı.
+- *Tavanda neden %1'lik parça?* Tavan aşılınca her yeni örnek için bir satır silip bir `DataDropped` olayı üretmek olay kuyruğunu da şişirirdi. 1.000'lik parça → 1.000 örnekte bir olay.
+- *Panel çevrimdışını nereden biliyor?* Broker, aracın 1,5 × keepalive (7,5 sn) sessiz kalmasından sonra LWT'yi yayınlar → Fleet `VehiclePresenceChanged` → `LiveEventForwarder` → SignalR. Panel yoklamaz.
+- *Grafikteki gri bant neyi gösterir?* Panelin aracı çevrimdışı gördüğü aralığı (sunucunun fark ettiği an). Araç o sürede örneklemeye devam eder; bağlanınca gelen eski zaman damgalı örnekler bandın içini doldurur. Bant tarayıcıda tutulur (sayfa yenilenince yalnız mevcut kesinti gösterilir); sunucuda varlık geçmişi tablosu YAGNI.
+- *Telemetri neden yalnız `vehicle:{id}` grubuna?* Her istemci her aracın her örneğini almasın. Filo sayfası listelediği araçlara, araç sayfası tek araca abone olur.
+
+**Gözlemler (rapora girecek)**
+
+- *Soğuk başlangıç kaybı bulundu ve giderildi:* ilk temiz kurulumda her aracın ilk 1-2 örneği yoktu (`min(seq) = 2..3`). Neden: broker'da kontrol düzleminin kalıcı oturumu ilk aboneliğine kadar yok; araçlar daha önce bağlanıp yayın yaptı, broker PUBACK verdi ama mesajı kuyruklayacak abone yoktu. Ajan açısından "teslim edildi" doğru (broker onayladı), uçtan uca değil (TD-05'in bir yüzü). Çözüm: compose'da araçlar kontrol düzleminin sağlıklı olmasını bekliyor; sonrasında bütün araçlar `seq 1..N` eksiksiz. Oturum bir kez oluştuktan sonra kontrol düzlemi kapalıyken gelenler broker'da bekler (Faz 1 gözlemi).
+- *Boşaltma bildirimi sürekli örneklemede hiç tetiklenmiyordu:* "kuyruk tam 0" anı, 5 Hz'de yeni örnek her 200 ms'de geldiği için gözlenemiyordu. Ölçüt "bekleyen ≤ 5" olarak değişti; testle (`test_ornekleme_surerken_de_yetisildigi_bildirilir`) korunuyor.
+- *30 sn'lik deneme:* 150 beklenen, 150 saklanan, kayıp 0, boşluk 0, kopya 0; çevrimdışı tespiti 7,1-7,3 sn; yeniden bağlanma ağ döndükten 9-12 sn sonra (ajanın üstel beklemesi); boşaltma < 1 sn.
+
+**Bilinen sınırlamalar (bu fazda eklenen)**
+
+| ID | Sınırlama | Neden kabul edildi | Ne olursa giderilir |
+|---|---|---|---|
+| TD-10 | Soğuk başlangıç: broker'da kontrol düzleminin oturumu oluşmadan yayınlanan mesajlar kimseye kuyruklanmaz | Yalnız ilk kurulumda; compose sırası önlüyor | Sunucunun "şu `seq`'e kadar yazdım" bildirmesi (TD-05 ile aynı çözüm) |
+| TD-11 | Ajanın `/data` volume'u silinirse sayaç 1'den başlar; sunucudaki eski `seq`'lerle çakışan yeni örnekler tekillik yüzünden atlanır | Demo ortamında volume ile birlikte veritabanı da sıfırlanır (`docker compose down -v`) | Mesaja ajan "dönemi" (epoch) eklemek ya da açılışta sunucudan son `seq`'i almak |
+| TD-12 | Ağ döndükten sonra yeniden bağlanma ajanın üstel beklemesine bağlı (uzun kesintide 60 sn'ye kadar) | Plan 1→60 sn; broker'ı yüklememek için | Ağ arayüzü olaylarını dinleyip beklemeyi sıfırlamak |
+
+**Sorulabilecekler**
+
+- *Kontrol düzlemi kapalıyken araç verisi nerede?* Önce aracın outbox'ında (broker'a ulaşamıyorsa), sonra broker'daki kontrol düzlemi oturum kuyruğunda (100.000 mesaj sınırı). İkisi de diskte.
+- *Ajan süreci kesinti sırasında çökerse?* Outbox diskte; yeniden başlayınca sayaçlar ve bekleyen satırlar yerinde, boşaltma kaldığı yerden sürer (`test_yeniden_acilinca_sayaclar_ve_sira_korunur`).
+- *Sıra boşluğu ile kayıp aynı şey mi?* Hayır: `check_integrity` boşluğu, aracın `DataDropped` ile bildirdiği aralıklarla karşılaştırır; açıklanmayan kısım "kayıp"tır.
+- *"Kopya 0" anlamlı mı, birincil anahtar zaten engellemiyor mu?* Engelliyor; tekrar teslimler `ON CONFLICT DO NOTHING` ile atlanır. Ölçüm, tekilliğin veritabanı düzeyinde sağlandığını doğrular; tekrar teslimin olmadığını değil.

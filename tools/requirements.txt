@@ -1,0 +1,2 @@
+# tools/ betikleri (check_integrity.py, partition_test.py) için
+psycopg[binary]>=3.2,<4

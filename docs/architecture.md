@@ -41,6 +41,36 @@ flowchart LR
   D -.->|"yasak (A2): EF Core, ASP.NET Core, MQTTnet, Npgsql, Infrastructure"| X["çerçeve"]
 ```
 
+## Ajan içi yapı: veri merkezli (ADR-05)
+
+Bileşenler birbirini çağırmaz; ortak kalıcı depo (SQLite outbox) etrafında toplanır. Yalnız `Uplink` okur.
+
+```mermaid
+flowchart LR
+  SRC["TelemetrySource<br/>(SimAdapter, ileride ReplayAdapter)"] --> SM[Sampler]
+  SM -->|add_sample| OB[("Outbox<br/>SQLite, WAL<br/>outbox · kv · processed_commands")]
+  RE["RuleEngine (Faz 4)"] -. add_event .-> OB
+  CE["CommandExecutor (Faz 3)"] -. add_cmd_ack .-> OB
+  OB -->|"next_batch: önce olaylar, sonra ≤200 telemetri"| DR["Drainer<br/>(≤4 onaysız mesaj)"]
+  DR --> UP["Uplink<br/>MQTT 5, clean_start=false, LWT"]
+  UP -->|PUBACK → mark_acked| OB
+  UP <--> BR[(Mosquitto)]
+```
+
+## Canlı yol: sunucudan panele
+
+```mermaid
+flowchart LR
+  TW["Telemetry<br/>TelemetryWriterService"] -->|"VehicleTick (araç başına son örnek)"| LP
+  BUS["IEventBus"] -->|VehiclePresenceChanged| LEF["Host/Live<br/>LiveEventForwarder (Observer)"]
+  LEF --> LP["ILivePush<br/>(SharedKernel)"]
+  LP -.gerçekleme.-> SRP["SignalRLivePush<br/>(Adapter: IHubContext → ILivePush)"]
+  SRP --> HUB["FleetHub /hubs/fleet<br/>gruplar: fleet, vehicle:{id}"]
+  HUB --> PN["Panel: useFleetHub → zustand"]
+```
+
+Modüller SignalR'ı bilmez: Telemetry yalnız `ILivePush` arayüzünü görür, Fleet yalnız olay yayınlar. Panel bağlantısı koparsa kendiliğinden yeniden bağlanır, abonelikleri yeniler ve araç listesini REST'ten tazeler.
+
 ## Otomatik mimari kurallar
 
 | Kural | İfade | Nerede |

@@ -67,7 +67,9 @@ public class StoreTelemetryBatchTests
         var events = bus.OfType<TelemetryStored>().OrderBy(e => e.VehicleId).ToList();
         events.Select(e => (e.VehicleId, e.Count, e.LastSeq)).ShouldBe([("veh-01", 2, 2L), ("veh-02", 1, 7L)]);
         live.Pushed.Count.ShouldBe(2);
-        ((TelemetryPoint)live.Pushed.Single(p => p.Target == "vehicle:veh-01").Payload).Seq.ShouldBe(2);
+        var tick = (VehicleTickMessage)live.Pushed.Single(p => p.Target == "vehicle:veh-01").Payload;
+        tick.VehicleId.ShouldBe("veh-01"); // filo sayfası birden çok aracı dinler; mesaj kime ait olduğunu taşır
+        tick.Point.Seq.ShouldBe(2);
     }
 
     [Fact]

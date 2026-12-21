@@ -62,3 +62,41 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+
+  # Donanım ve laptop olmadan sistemin uçtan uca çalıştığının kanıtı (plan bölüm 9):
+  # bütün yığını compose ile kurar, 3 aracın çevrimiçi olmasını bekler, 30 sn'lik kesinti testini çalıştırır.
+  e2e:
+    name: e2e (compose + 30 sn partition testi)
+    runs-on: ubuntu-24.04
+    needs: [agent, control-plane, panel]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cp .env.example .env
+      - name: Yığını kur
+        run: docker compose up -d --build --wait --wait-timeout 600
+      - name: 3 araç çevrimiçi (≤ 60 sn)
+        run: |
+          for i in $(seq 1 60); do
+            n=$(curl -fs http://localhost:8080/api/vehicles | python -c "import json,sys; print(sum(v['online'] for v in json.load(sys.stdin)))" || echo 0)
+            echo "çevrimiçi: $n"; [ "$n" -ge 3 ] && exit 0; sleep 1
+          done
+          exit 1
+      - run: pip install -r tools/requirements.txt
+      - name: Partition testi (30 sn)
+        run: python tools/partition_test.py 30 --out e2e-measurements
+      - name: Bütünlük (bütün araçlar, son 5 dk)
+        run: for v in veh-01 veh-02 veh-03; do python tools/check_integrity.py --vehicle $v --since 5m; done
+      - name: Günlükler
+        if: always()
+        run: docker compose logs --no-color > e2e-measurements/compose.log 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-measurements
+          path: e2e-measurements/
+      - if: always()
+        run: docker compose down -v

@@ -26,8 +26,13 @@ class AgentSettings(BaseSettings):
     scenario: str = "pool_basic.yaml"
     recording: str | None = None
     sample_interval_s: float = Field(default=1.0, gt=0)
+    outbox_telemetry_cap: int = Field(default=100_000, ge=1)
     seed: int | None = None
 
     @property
     def mqtt_user(self) -> str:
         return self.mqtt_username or self.vehicle_id
+
+    @property
+    def outbox_path(self) -> Path:
+        return self.data_dir / "outbox.db"
