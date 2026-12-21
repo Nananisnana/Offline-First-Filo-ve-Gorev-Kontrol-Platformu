@@ -10,7 +10,7 @@ concurrency:
 
 jobs:
   agent:
-    name: agent (ruff, mypy, import-linter, pytest)
+    name: agent (ruff, mypy, import-linter, pytest, diyagram denetimi)
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -28,6 +28,8 @@ jobs:
       - run: mypy
       - run: lint-imports
       - run: pytest -q
+      # UML sınıf diyagramları (CD-1, CD-2, CD-3) koda karşı: tip, üye, kalıtım/gerçekleme
+      - run: python ../tools/check_diagrams.py
 
   control-plane:
     name: control-plane (derleme, birim + mimari + entegrasyon)

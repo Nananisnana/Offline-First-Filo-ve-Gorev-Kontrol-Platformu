@@ -1,0 +1,105 @@
+@startuml uc-use-case
+' Use case diyagramı (plan 8.2). 5 aktör, 19 use case, «include» / «extend».
+' Çıktı (Graphviz gerekir; SVG/PNG repoda): java -jar plantuml.jar -tsvg -tpng docs/diagrams/uc-use-case.puml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam actor {
+  BorderColor #334155
+}
+skinparam rectangle {
+  BorderColor #334155
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+title Use case diyagramı — Filo Kontrol Platformu
+
+actor "İzleyici" as Viewer
+actor "Operatör" as Operator
+actor "Yönetici" as Admin
+actor "Araç\n<<sistem>>" as Vehicle
+actor "Bulut örneği\n<<sistem>>" as Cloud
+
+Admin --|> Operator
+Operator --|> Viewer
+
+rectangle "Filo Kontrol Platformu" {
+  usecase "UC-01\nGiriş yap" as UC01
+  usecase "UC-02\nFiloyu izle" as UC02
+  usecase "UC-03\nAraç telemetrisini\ncanlı izle" as UC03
+  usecase "UC-07\nGörev ilerlemesini izle" as UC07
+  usecase "UC-08\nGörevi tekrar oynat" as UC08
+  usecase "UC-10\nAlarmları görüntüle" as UC10
+
+  usecase "UC-04\nGörev oluştur" as UC04
+  usecase "UC-05\nGörevi araca ata" as UC05
+  usecase "UC-06\nGörevi başlat / duraklat /\nsürdür / iptal et" as UC06
+  usecase "UC-09\nAlarm kuralı tanımla" as UC09
+  usecase "UC-11\nAlarmı onayla" as UC11
+  usecase "UC-12\nAcil komut gönder\n(dur, yüzeye çık)" as UC12
+  usecase "UC-12a\nAraca komut ilet" as UC12a
+  usecase "UC-13\nDenetim kaydını incele" as UC13
+
+  usecase "UC-14\nTelemetri gönder" as UC14
+  usecase "UC-15\nÇevrimdışıyken biriktir\nve sonra aktar" as UC15
+  usecase "UC-16\nKuralı yerelde değerlendir\nve alarm üret" as UC16
+  usecase "UC-17\nKomutu yürüt ve onayla" as UC17
+  usecase "UC-18\nSaha verisini eşitle" as UC18
+}
+
+' --- Birincil aktörler (insanlar, solda) ---
+Viewer -- UC02
+Viewer -- UC03
+Viewer -- UC07
+Viewer -- UC10
+Operator -- UC04
+Operator -- UC05
+Operator -- UC06
+Operator -- UC09
+Operator -- UC11
+Operator -- UC12
+Admin -- UC13
+
+' --- Sistem aktörleri (sağda) ---
+UC12a -- Vehicle
+UC14 -- Vehicle
+UC16 -- Vehicle
+UC17 -- Vehicle
+UC18 -- Cloud
+
+' --- «include»: her insan use case'i girişi içerir (UC-02..13) ---
+UC02 ..> UC01 : <<include>>
+UC03 ..> UC01 : <<include>>
+UC04 ..> UC01 : <<include>>
+UC05 ..> UC01 : <<include>>
+UC06 ..> UC01 : <<include>>
+UC07 ..> UC01 : <<include>>
+UC09 ..> UC01 : <<include>>
+UC10 ..> UC01 : <<include>>
+UC12 ..> UC01 : <<include>>
+UC13 ..> UC01 : <<include>>
+UC05 ..> UC12a : <<include>>
+UC06 ..> UC12a : <<include>>
+UC12 ..> UC12a : <<include>>
+
+' --- «extend» ---
+UC08 .> UC07 : <<extend>>\n[görev bitmişse]
+UC11 .> UC10 : <<extend>>\n[alarm açıksa]
+UC15 .> UC14 : <<extend>>\n[bağlantı yoksa]
+
+legend bottom right
+  Çizgiler: düz = aktör ilişkisi (ok yok), kesikli = «include» / «extend».
+  UC-12a iç use case'tir: Araç ikincil aktör; komut MQTT kalıcı oturumuna
+  bırakılır, araç bağlanınca alır ve UC-17 ile onaylar.
+  UC-08 ve UC-11 girişi, genişlettikleri UC-07 ve UC-10 üzerinden içerir.
+  UC-18 yalnız saha → bulut (ADR-07); bulut salt okunur.
+endlegend
+@enduml

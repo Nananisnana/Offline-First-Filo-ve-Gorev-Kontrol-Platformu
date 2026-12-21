@@ -52,7 +52,7 @@ package "FleetControl.Modules.Missions.Domain" {
     + Status : MissionStatus {readOnly}
     + IsFinished : bool {readOnly}
     + {static} Create(id : Guid, name : string, waypoints : IReadOnlyList<Waypoint>, at : DateTimeOffset) : Mission
-    + {static} Rehydrate(id : Guid, history : IEnumerable<IDomainEvent>) : Mission
+    + {static} Rehydrate(id : Guid, history : IEnumerable<IDomainEvent>, onApplied : Action?) : Mission
     + Assign(vehicleId : string, at : DateTimeOffset) : void
     + RequestStart() : void
     + RequestPause() : void
@@ -68,7 +68,7 @@ package "FleetControl.Modules.Missions.Domain" {
     + Y : double
     + Depth : double
     + Speed : double
-    + Validate() : void
+    + Validate() : string?
   }
 
   abstract class MissionState {

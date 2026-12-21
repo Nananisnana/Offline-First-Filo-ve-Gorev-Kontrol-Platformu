@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+from abc import abstractmethod
 from typing import Any, ClassVar
 
 from pydantic import ValidationError
@@ -23,6 +24,8 @@ class MissionCommand(Command):
     """Yüklü görevi hedefleyen komutların ortak denetimi: komuttaki görev araçtaki görev mi?"""
 
     requires: ClassVar[builtins.type[object]] = MissionExecutor
+    # Araçta bu görevin yüklü olması gerekir mi (yalnız mission.assign için False: görevi o yükler)
+    requires_loaded: ClassVar[bool] = True
 
     def validate(self, args: dict[str, Any]) -> None:
         self.mission_id = _mission_id(args)
@@ -34,19 +37,22 @@ class MissionCommand(Command):
 
     async def execute(self, vehicle: Any) -> str | None:
         assert isinstance(vehicle, MissionExecutor)
-        self._ensure_loaded(vehicle)
+        if self.requires_loaded:
+            self._ensure_loaded(vehicle)
         try:
             await self.run(vehicle)
         except MissionError as exc:
             raise CommandFailedError(exc.detail) from exc
         return None
 
+    @abstractmethod
     async def run(self, vehicle: MissionExecutor) -> None:
-        raise NotImplementedError
+        """Alt sınıfın asıl işi (Template Method): denetimler ``execute``'ta yapıldıktan sonra çağrılır."""
 
 
 class MissionAssignCommand(MissionCommand):
     type: ClassVar[str] = "mission.assign"
+    requires_loaded: ClassVar[bool] = False
 
     def validate(self, args: dict[str, Any]) -> None:
         try:
@@ -55,13 +61,8 @@ class MissionAssignCommand(MissionCommand):
             raise ValueError(f"görev tanımı geçersiz: {exc.error_count()} hata") from exc
         self.mission_id = self.spec.mission_id
 
-    async def execute(self, vehicle: Any) -> str | None:
-        assert isinstance(vehicle, MissionExecutor)
-        try:
-            await vehicle.load_mission(self.spec)
-        except MissionError as exc:
-            raise CommandFailedError(exc.detail) from exc
-        return None
+    async def run(self, vehicle: MissionExecutor) -> None:
+        await vehicle.load_mission(self.spec)
 
 
 class MissionStartCommand(MissionCommand):

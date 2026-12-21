@@ -133,10 +133,17 @@ package "fleet_agent.commands" {
     + handle(env : CommandEnvelope) : CommandAck
   }
   abstract class MissionCommand {
+    + {static} requires = MissionExecutor
+    + {static} requires_loaded : bool = True
     + mission_id : str
+    + validate(args : dict) : None
+    + execute(vehicle : object) : str | None
+    # {abstract} run(vehicle : MissionExecutor) : None
   }
-  abstract class SafeActionCommand {
+  class SafeActionCommand {
+    + {static} requires = SafeActionExecutor
     + {static} action : SafeAction
+    + execute(vehicle : object) : str | None
   }
   class MissionAssignCommand
   class MissionStartCommand

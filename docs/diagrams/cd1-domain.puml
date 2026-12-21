@@ -1,0 +1,320 @@
+@startuml cd1-domain
+' CD-1: Alan modeli, kontrol düzlemi (plan 8.1). Kaynak: control-plane/src/Modules/*/Domain, SharedKernel/Domain
+' Çıktı (Graphviz gerekir; SVG/PNG repoda): java -jar plantuml.jar -tsvg -tpng docs/diagrams/cd1-domain.puml
+' Koda karşı denetim: python tools/check_diagrams.py
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam package {
+  BorderColor #94A3B8
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+set separator none
+title CD-1 — Kontrol düzlemi alan modeli (modül başına paket)
+
+package "SharedKernel.Domain" {
+  abstract class AggregateRoot {
+    + Version : int {readOnly}
+    + PersistedVersion : int {readOnly}
+    + UncommittedEvents : IReadOnlyList<IDomainEvent>
+    # {abstract} Apply(e : IDomainEvent) : void
+    # Raise(e : IDomainEvent) : void
+    + LoadFromHistory(history : IEnumerable<IDomainEvent>) : void
+    + MarkCommitted() : void
+  }
+  interface IDomainEvent {
+    + OccurredAt : DateTimeOffset
+  }
+  abstract class DomainEvent <<record>> {
+    + OccurredAt : DateTimeOffset
+  }
+}
+
+package "Modules.Fleet.Domain" {
+  class Vehicle {
+    + VehicleId : string
+    + Name : string
+    + Adapter : string
+    + Capabilities : List<string>
+    + Status : VehicleStatus
+    + LastSeenAt : DateTimeOffset?
+    + LastSeq : long
+    + PendingOutbox : int
+    + ConfigVersionApplied : int
+    + AgentVersion : string?
+    + UpdatedAt : DateTimeOffset
+    + {static} Register(vehicleId : string, at : DateTimeOffset) : Vehicle
+    + Supports(capability : string) : bool
+    + ApplyState(report : VehicleStateReport, at : DateTimeOffset) : bool
+    + MarkOnline(at : DateTimeOffset) : bool
+    + MarkOffline(at : DateTimeOffset) : bool
+    + Seen(at : DateTimeOffset) : void
+  }
+  class VehicleStateReport <<record>> {
+    + Online : bool
+    + Reason : string?
+    + AgentVersion : string?
+    + Adapter : string?
+    + Capabilities : IReadOnlyList<string>
+    + LastSeq : long
+    + PendingOutbox : int
+    + ConfigVersion : int
+  }
+  class VehicleCommand {
+    + CmdId : Guid
+    + VehicleId : string
+    + Type : string
+    + ArgsJson : string
+    + IssuedBy : string
+    + IssuedAt : DateTimeOffset
+    + ExpiresAt : DateTimeOffset
+    + Status : CommandStatus
+    + AckDetail : string?
+    + UpdatedAt : DateTimeOffset
+    + {static} Issue(cmdId : Guid, vehicleId : string, type : string, argsJson : string, issuedBy : string, now : DateTimeOffset, ttl : TimeSpan) : VehicleCommand
+    + IsExpiredAt(now : DateTimeOffset) : bool
+    + MarkSent(at : DateTimeOffset) : void
+    + ApplyAck(reported : CommandStatus, detail : string?, at : DateTimeOffset) : bool
+    + Expire(now : DateTimeOffset) : bool
+  }
+  enum VehicleStatus {
+    Offline
+    Online
+  }
+  enum CommandStatus {
+    Pending
+    Sent
+    Accepted
+    Executed
+    Failed
+    Rejected
+    Expired
+  }
+}
+
+package "Modules.Missions.Domain" {
+  class Mission <<aggregate>> {
+    + Id : Guid {readOnly}
+    + Name : string
+    + VehicleId : string?
+    + CurrentWaypoint : int = -1
+    + State : MissionState
+    + CreatedAt : DateTimeOffset
+    + StartedAt : DateTimeOffset?
+    + FinishedAt : DateTimeOffset?
+    + Status : MissionStatus {readOnly}
+    + {static} Create(id : Guid, name : string, waypoints : IReadOnlyList<Waypoint>, at : DateTimeOffset) : Mission
+    + {static} Rehydrate(id : Guid, history : IEnumerable<IDomainEvent>, onApplied : Action?) : Mission
+    + Assign(vehicleId : string, at : DateTimeOffset) : void
+    + RequestStart() : void
+    + RequestPause() : void
+    + RequestResume() : void
+    + RequestAbort(reason : string, at : DateTimeOffset) : AbortOutcome
+    + ApplyFact(fact : IDomainEvent) : bool
+  }
+  class Waypoint <<record>> {
+    + X : double
+    + Y : double
+    + Depth : double
+    + Speed : double
+    + Validate() : string?
+  }
+  abstract class MissionState {
+    + {abstract} Status : MissionStatus {readOnly}
+    + IsFinished : bool
+    + EnsureCanAssign() : void
+    + EnsureCanStart() : void
+    + EnsureCanPause() : void
+    + EnsureCanResume() : void
+    + EnsureCanAbort() : void
+    + {abstract} Next(e : IDomainEvent) : MissionState?
+  }
+  enum MissionStatus {
+    Draft
+    Assigned
+    Accepted
+    Running
+    Paused
+    Completed
+    Aborted
+    Failed
+  }
+  class MissionAssigned <<record>> {
+    + VehicleId : string
+  }
+}
+
+package "Modules.Alarms.Domain" {
+  class AlarmRule {
+    + RuleId : string
+    + Metric : string
+    + Op : string
+    + Threshold : double
+    + ForSeconds : int
+    + CooldownSeconds : int
+    + Severity : string
+    + Actions : IReadOnlyList<RuleAction>
+    + Enabled : bool
+    + UpdatedAt : DateTimeOffset
+    + {static} Create(ruleId : string, spec : RuleSpec, at : DateTimeOffset) : AlarmRule
+    + Update(spec : RuleSpec, at : DateTimeOffset) : void
+  }
+  class RuleSpec <<record>> {
+    + Metric : string
+    + Op : string
+    + Threshold : double
+    + ForSeconds : int
+    + CooldownSeconds : int
+    + Severity : string
+    + Actions : IReadOnlyList<RuleAction>
+    + Enabled : bool
+  }
+  class RuleAction <<record>> {
+    + Type : string
+    + Action : string?
+  }
+  class RuleVocabulary <<static>> {
+    + {static} Metrics : IReadOnlyList<string>
+    + {static} Operators : IReadOnlyList<string>
+    + {static} Severities : IReadOnlyList<string>
+    + {static} SafeActions : IReadOnlyList<string>
+  }
+  class Alarm <<aggregate>> {
+    + Id : Guid {readOnly}
+    + VehicleId : string
+    + RuleId : string
+    + Severity : string
+    + Value : double
+    + Threshold : double
+    + Status : AlarmStatus
+    + RaisedAt : DateTimeOffset
+    + AcknowledgedBy : string?
+    + AcknowledgedAt : DateTimeOffset?
+    + ClearedAt : DateTimeOffset?
+    + {static} Rehydrate(id : Guid, history : IEnumerable<IDomainEvent>) : Alarm
+    + Acknowledge(by : string, at : DateTimeOffset) : void
+  }
+  enum AlarmStatus {
+    Raised
+    Acknowledged
+    Cleared
+  }
+  class AlarmRaised <<record>> {
+    + VehicleId : string
+    + RuleId : string
+    + Value : double
+  }
+  class AlarmAcknowledged <<record>> {
+    + By : string
+  }
+  class AlarmCleared <<record>> {
+    + Reason : string
+  }
+}
+
+package "Modules.Identity.Domain" {
+  class UserAccount {
+    + UserId : Guid
+    + Email : string
+    + PasswordHash : string
+    + Role : string
+    + {static} Create(userId : Guid, email : string, role : string) : UserAccount
+    + SetPasswordHash(hash : string) : void
+    + {static} NormalizeEmail(email : string) : string
+  }
+}
+
+package "Modules.Telemetry.Domain" {
+  class TelemetryRow <<record>> {
+    + VehicleId : string
+    + Seq : long
+    + Time : DateTimeOffset
+    + BatteryPct : float
+    + DepthM : float
+    + SpeedMps : float
+  }
+}
+
+package "Modules.Sync.Domain" {
+  class SyncBackoff <<static>> {
+    + {static} Delay(consecutiveFailures : int, max : TimeSpan) : TimeSpan
+  }
+}
+
+' --- Kalıtım ve gerçekleme ---
+AggregateRoot <|-- Mission
+AggregateRoot <|-- Alarm
+IDomainEvent <|.. DomainEvent
+DomainEvent <|-- MissionAssigned
+DomainEvent <|-- AlarmRaised
+DomainEvent <|-- AlarmAcknowledged
+DomainEvent <|-- AlarmCleared
+AggregateRoot "1" o-- "0..*" IDomainEvent : uncommitted >
+
+' --- Modül içi ilişkiler ---
+Vehicle "1" -- "0..*" VehicleCommand : vehicleId <
+Vehicle ..> VehicleStateReport : ApplyState
+Vehicle --> "1" VehicleStatus
+VehicleCommand --> "1" CommandStatus
+Mission "1" *-- "1..50" Waypoint : rota >
+Mission "0..*" --> "1" MissionState : State >
+MissionState ..> MissionStatus
+Mission ..> MissionAssigned : <<create>>
+AlarmRule "1" -- "0..*" Alarm : ruleId <
+AlarmRule "1" *-- "0..*" RuleAction : actions >
+AlarmRule ..> RuleSpec : Create / Update
+Alarm --> "1" AlarmStatus
+Alarm ..> AlarmAcknowledged : <<create>>
+Alarm ..> AlarmRaised : Apply
+Alarm ..> AlarmCleared : Apply
+
+' --- Modüller arası ilişkiler: nesne başvurusu değil, kimlik değeri (A1) ---
+Vehicle "1" .. "0..*" Mission : vehicleId (atanan) <
+Vehicle "1" .. "0..*" Alarm : vehicleId <
+Vehicle "1" .. "0..*" TelemetryRow : vehicleId <
+
+note as N1
+  <b>Modül sınırı</b>: paketler arasında yalnız
+  kimlik değeri (vehicleId, ruleId) taşınır;
+  bir modül başka modülün sınıfını görmez
+  (mimari test A1, A4: hepsi internal).
+  Noktalı çizgiler bu "kimlikle ilişki"dir.
+end note
+
+note as N2
+  <b>Olay kaydı</b> (ADR-04): Mission ve Alarm
+  durumlarını yalnız olaylardan kurar
+  (Rehydrate → LoadFromHistory → Apply).
+  Diğer sınıflar EF Core ile CRUD.
+  Mission'ın 10 olayı ve 8 somut durumu: CD-3.
+end note
+
+note as N3
+  <b>Plandan sapmalar</b> (plan 8.1 CD-1)
+  • Rule → AlarmRule (kural sözcükleri RuleVocabulary'de)
+  • Alarm.Clear yok: temizlenme araçtan gelen
+    AlarmCleared olgusudur (kural araçta, ADR-09)
+  • User → UserAccount; AuditEntry alan sınıfı değil:
+    denetim kaydını Contracts'taki IAuditWriter yazar
+    (identity.audit tablosu, aktör = e-posta)
+end note
+
+N1 .. Vehicle
+N2 .. Mission
+N3 .. AlarmRule
+
+note bottom of RuleVocabulary
+  Kural sözcükleri; istek doğrulaması
+  Application katmanında (RuleRequestValidator).
+  Ajan tarafındaki kopya sözleşme testiyle bağlı (TD-21).
+end note
+@enduml
