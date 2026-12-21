@@ -4,9 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import CommandPanel from "@/components/CommandPanel";
+import MissionStateBadge from "@/components/MissionStateBadge";
 import RequireSession from "@/components/RequireSession";
 import StatusBadge from "@/components/StatusBadge";
 import TelemetryChart from "@/components/TelemetryChart";
+import { useActiveMissions } from "@/lib/activeMissions";
 import { apiGet } from "@/lib/api";
 import { useVehicleSubscription } from "@/lib/fleetHub";
 import { useLiveStore } from "@/lib/liveStore";
@@ -54,6 +57,7 @@ function VehicleView({ id }: { id: string }) {
     refetchInterval: 10_000,
   });
 
+  const mission = useActiveMissions().get(id);
   const recent = useLiveStore((s) => s.recent[id]);
   const bandsRaw = useLiveStore((s) => s.bands[id]);
   const seedOffline = useLiveStore((s) => s.seedOffline);
@@ -84,9 +88,7 @@ function VehicleView({ id }: { id: string }) {
           <Field label="Son seq (araç / gelen)">
             {v?.lastSeq ?? "—"} / {last?.seq ?? "—"}
           </Field>
-          <Field label="Son görülme">
-            {v?.lastSeenAt ? new Date(v.lastSeenAt).toLocaleTimeString("tr-TR") : "—"}
-          </Field>
+          <Field label="Son görülme">{v?.lastSeenAt ? new Date(v.lastSeenAt).toLocaleTimeString("tr-TR") : "—"}</Field>
           <Field label="Adaptör">
             {v?.adapter ?? "—"} {v?.agentVersion ? `· ajan ${v.agentVersion}` : ""}
           </Field>
@@ -94,17 +96,55 @@ function VehicleView({ id }: { id: string }) {
           <Field label="Batarya">{last?.batteryPct != null ? `${last.batteryPct.toFixed(1)} %` : "—"}</Field>
           <Field label="Derinlik">{last?.depthM != null ? `${last.depthM.toFixed(2)} m` : "—"}</Field>
           <Field label="Sıcaklık">{last?.tempC != null ? `${last.tempC.toFixed(1)} °C` : "—"}</Field>
+          <Field label="Aktif görev">
+            {mission ? (
+              <Link
+                href={`/missions/${mission.missionId}`}
+                className="inline-flex items-center gap-2 text-sky-700 hover:underline"
+              >
+                {mission.name} <MissionStateBadge state={mission.state} />
+              </Link>
+            ) : (
+              "—"
+            )}
+          </Field>
         </dl>
       </section>
 
+      <CommandPanel vehicleId={id} />
+
       <section className="grid gap-4 lg:grid-cols-3">
-        <TelemetryChart title="Batarya" unit="%" dataKey="batteryPct" rows={rows} bands={bands} now={now} color="#0369a1" />
-        <TelemetryChart title="Derinlik" unit="m" dataKey="depthM" rows={rows} bands={bands} now={now} color="#0f766e" />
-        <TelemetryChart title="Sıcaklık" unit="°C" dataKey="tempC" rows={rows} bands={bands} now={now} color="#b45309" />
+        <TelemetryChart
+          title="Batarya"
+          unit="%"
+          dataKey="batteryPct"
+          rows={rows}
+          bands={bands}
+          now={now}
+          color="#0369a1"
+        />
+        <TelemetryChart
+          title="Derinlik"
+          unit="m"
+          dataKey="depthM"
+          rows={rows}
+          bands={bands}
+          now={now}
+          color="#0f766e"
+        />
+        <TelemetryChart
+          title="Sıcaklık"
+          unit="°C"
+          dataKey="tempC"
+          rows={rows}
+          bands={bands}
+          now={now}
+          color="#b45309"
+        />
       </section>
       <p className="text-xs text-slate-500">
-        Gri bant: panelin aracı çevrimdışı gördüğü aralık. Araç bu sürede örneklemeye devam eder ve bağlanınca
-        biriken veriyi gönderir; bandın içi dolduğunda kayıp yoktur.
+        Gri bant: panelin aracı çevrimdışı gördüğü aralık. Araç bu sürede örneklemeye devam eder ve bağlanınca biriken
+        veriyi gönderir; bandın içi dolduğunda kayıp yoktur.
       </p>
     </div>
   );

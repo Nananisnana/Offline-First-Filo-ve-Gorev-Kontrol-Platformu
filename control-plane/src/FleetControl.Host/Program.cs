@@ -1,12 +1,14 @@
 using System.Reflection;
 using System.Text.Json;
 using FleetControl.Contracts.Fleet;
+using FleetControl.Contracts.Missions;
 using FleetControl.Host.Composition;
 using FleetControl.Host.Diagnostics;
 using FleetControl.Host.Health;
 using FleetControl.Host.Live;
 using FleetControl.Host.Mqtt;
 using FleetControl.SharedKernel.Data;
+using FleetControl.SharedKernel.Diagnostics;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.Hosting;
 using FleetControl.SharedKernel.Live;
@@ -28,12 +30,16 @@ var instance = InstanceOptions.From(builder.Configuration);
 builder.Services.AddSingleton(instance);
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ICorrelationContext, HttpCorrelationContext>();
 
 // --- Canlı itme: SignalR (Adapter: IHubContext → ILivePush) + olay yolundan panele Observer ---
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.Services.AddSingleton<ILivePush, SignalRLivePush>();
 builder.Services.AddScoped<IEventHandler<VehiclePresenceChanged>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<MissionStateChanged>, LiveEventForwarder>();
+builder.Services.AddScoped<IEventHandler<CommandAcknowledged>, LiveEventForwarder>();
 builder.Services.AddFleetDatabase(builder.Configuration);
 var health = builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);

@@ -61,19 +61,22 @@ class VehicleModel:
 
     MAX_SUBSTEP_S = 0.1
 
-    def advance(self, dt: float, target: Waypoint | None) -> StepResult:
-        """Durumu ``dt`` saniye ilerletir; uzun aralıklar küçük adımlara bölünür."""
+    def advance(self, dt: float, target: Waypoint | None, *, ascend: bool = False) -> StepResult:
+        """Durumu ``dt`` saniye ilerletir; uzun aralıklar küçük adımlara bölünür.
+
+        ``ascend``: hedef yokken yüzeye doğru ``max_vz`` ile yüksel (güvenli eylem: yüzeye çık).
+        """
         result = StepResult()
         remaining = max(0.0, dt)
         while remaining > 1e-9:
             h = min(self.MAX_SUBSTEP_S, remaining)
-            if self._step(h, target):
+            if self._step(h, target, ascend):
                 result.reached_target = True
                 target = None  # hedefe varıldı; bu turun kalanında dur
             remaining -= h
         return result
 
-    def _step(self, dt: float, target: Waypoint | None) -> bool:
+    def _step(self, dt: float, target: Waypoint | None, ascend: bool = False) -> bool:
         p, s = self.params, self.state
         reached = False
         if target is not None and s.battery_pct > 0:
@@ -88,6 +91,8 @@ class VehicleModel:
                 s.depth = _approach(s.depth, target.depth, p.max_vz * dt)
         else:
             desired_speed = 0.0
+            if ascend:
+                s.depth = _approach(s.depth, 0.0, p.max_vz * dt)
         s.speed = _approach(s.speed, desired_speed, p.acceleration * dt)
 
         rad = math.radians(s.heading)

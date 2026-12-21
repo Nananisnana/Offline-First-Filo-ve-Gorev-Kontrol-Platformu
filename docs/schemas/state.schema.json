@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/state`` (retained). Bağlantı koparsa broker LWT ile ``online=false`` yazar.",
+  "properties": {
+    "adapter": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adapter"
+    },
+    "agentVersion": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Agentversion"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "configVersion": {
+      "default": 0,
+      "title": "Configversion",
+      "type": "integer"
+    },
+    "lastSeq": {
+      "default": 0,
+      "title": "Lastseq",
+      "type": "integer"
+    },
+    "mission": {
+      "anyOf": [
+        {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "state": {
+              "title": "State",
+              "type": "string"
+            },
+            "wp": {
+              "default": -1,
+              "title": "Wp",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "state"
+          ],
+          "title": "MissionSummary",
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "online": {
+      "title": "Online",
+      "type": "boolean"
+    },
+    "pendingOutbox": {
+      "default": 0,
+      "title": "Pendingoutbox",
+      "type": "integer"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    },
+    "vehicleId": {
+      "title": "Vehicleid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "vehicleId",
+    "online"
+  ],
+  "title": "StateMessage",
+  "type": "object"
+}

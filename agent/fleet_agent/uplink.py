@@ -20,10 +20,18 @@ import aiomqtt
 import structlog
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
+from pydantic import ValidationError
 
 from fleet_agent.backoff import Backoff
 from fleet_agent.config import AgentSettings
-from fleet_agent.models import EventRecord, EventsMessage, SampleRecord, StateMessage, TelemetryMessage
+from fleet_agent.models import (
+    CommandEnvelope,
+    EventRecord,
+    EventsMessage,
+    SampleRecord,
+    StateMessage,
+    TelemetryMessage,
+)
 from fleet_agent.outbox import KIND_CMD_ACK, KIND_EVENT, KIND_TELEMETRY, Batch, Outbox
 
 log = structlog.get_logger("uplink")
@@ -46,16 +54,21 @@ def topic(vehicle_id: str, suffix: str) -> str:
     return f"fleet/{vehicle_id}/{suffix}"
 
 
+CommandHandler = Callable[[CommandEnvelope], Awaitable[object]]
+
+
 class Uplink:
     def __init__(
         self,
         settings: AgentSettings,
         state_provider: Callable[[], StateMessage],
         backoff: Backoff | None = None,
+        on_command: CommandHandler | None = None,
     ) -> None:
         self.settings = settings
         self.vehicle_id = settings.vehicle_id
         self._state_provider = state_provider
+        self._on_command = on_command
         self._backoff = backoff or Backoff(initial=1.0, maximum=60.0)
         self._client: aiomqtt.Client | None = None
         self.connected = asyncio.Event()
@@ -84,12 +97,14 @@ class Uplink:
                 async with self._make_client() as client:
                     self._client = client
                     self._backoff.reset()
+                    # Kalıcı oturum: abonelik broker'da kalır; çevrimdışıyken gelen komutlar
+                    # bağlanınca teslim edilir.
+                    await client.subscribe(topic(self.vehicle_id, "cmd"), qos=1)
                     await self.publish_state()
                     self.connected.set()
                     log.info("mqtt_connected", host=self.settings.mqtt_host)
-                    # Bağlantı kopana kadar gelen mesajları dinle (komut/config aboneliği sonraki fazlarda).
-                    async for _message in client.messages:
-                        pass
+                    async for message in client.messages:
+                        await self._dispatch(str(message.topic), message.payload)
             except aiomqtt.MqttError as exc:
                 was_connected = self.connected.is_set()
                 self.connected.clear()
@@ -101,6 +116,21 @@ class Uplink:
                     retry_in_s=round(delay, 1),
                 )
                 await asyncio.sleep(delay)
+
+    async def _dispatch(self, message_topic: str, payload: object) -> None:
+        """Gelen mesajı işler. Bozuk bir mesaj ya da işleyici hatası bağlantıyı düşürmez."""
+        if message_topic != topic(self.vehicle_id, "cmd") or self._on_command is None:
+            return
+        try:
+            raw = payload.decode() if isinstance(payload, bytes | bytearray) else str(payload)
+            envelope = CommandEnvelope.model_validate_json(raw)
+        except (ValidationError, UnicodeDecodeError) as exc:
+            log.warning("command_invalid", error=str(exc)[:200])
+            return
+        try:
+            await self._on_command(envelope)
+        except Exception:
+            log.exception("command_handler_failed", cmd_id=envelope.cmd_id)
 
     async def publish(self, suffix: str, payload: str, *, retain: bool = False) -> None:
         """QoS 1 yayın; broker PUBACK verene kadar bekler. Bağlantı yoksa ``NotConnectedError``."""

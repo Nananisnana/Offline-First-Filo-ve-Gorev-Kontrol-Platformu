@@ -19,7 +19,7 @@ flowchart TB
     Sync["Sync<br/>şema sync"]
   end
   Contracts["FleetControl.Contracts<br/>(Facade arayüzleri, DTO'lar, entegrasyon olayları)"]
-  SK["FleetControl.SharedKernel<br/>(IModule, IEventBus, IMqttPublisher, ILivePush, IClock, SqlMigrator)"]
+  SK["FleetControl.SharedKernel<br/>(IModule, IEventBus, IMqttPublisher, ILivePush, IClock, SqlMigrator,<br/>AggregateRoot, IEventStore + PostgresEventStore)"]
 
   Host --> Modules
   Host --> Contracts
@@ -70,6 +70,40 @@ flowchart LR
 ```
 
 Modüller SignalR'ı bilmez: Telemetry yalnız `ILivePush` arayüzünü görür, Fleet yalnız olay yayınlar. Panel bağlantısı koparsa kendiliğinden yeniden bağlanır, abonelikleri yeniler ve araç listesini REST'ten tazeler.
+
+## Görevler: olay kaydı ve State deseni (Faz 3, ADR-04)
+
+Görevin gerçek kaynağı `missions.events` akışıdır; `missions.missions` ondan türetilen okuma modelidir ve ekleme ile **aynı veritabanı işleminde** güncellenir.
+
+```mermaid
+flowchart LR
+  OP["Operatör<br/>POST /api/missions/…"] --> MS["MissionService<br/>(Application)"]
+  MS -->|"Mission.Request… → State.EnsureCan…<br/>izin yoksa 409"| AGG["Mission (aggregate)<br/>+ MissionState (State deseni)"]
+  MS -->|"AppendAsync(expectedVersion)"| ES[("missions.events")]
+  MS -->|"mission.* komutu"| CD["ICommandDispatcher<br/>(Fleet, Contracts arayüzü)"]
+  VH["Araç: fleet/{id}/events"] --> MH["MissionEventsMqttHandler"] --> FS["MissionFactService"]
+  FS -->|"AppendFactAsync(event_id)<br/>tekrar → atlanır"| ES
+  ES -->|"aynı işlem"| PR["MissionProjector<br/>(akışı baştan kurar)"] --> RM[("missions.missions")]
+  MS & FS -->|"MissionStateChanged"| BUS["IEventBus"] --> LV["LiveEventForwarder → SignalR fleet grubu"]
+  RM --> Q["MissionQueries<br/>GET list / detail / replay"]
+```
+
+- **State deseni** (CD-3: [`diagrams/cd3-mission-state.svg`](diagrams/cd3-mission-state.svg), durum diyagramı [`diagrams/cd3-mission-state-machine.svg`](diagrams/cd3-mission-state-machine.svg)): `MissionState` soyut sınıfı ve 8 somut durum. Her durum iki soruya cevap verir: operatör isteği yapılabilir mi (`EnsureCan…`), gelen olay hangi duruma götürür (`Next`). Varsayılan "izin yok"; durum yalnız kendi izin verdiğini geçersiz kılar.
+- **Sunucu kararı ile araç olgusu ayrımı:** `assign`, Draft/Assigned'da `abort` sunucuda olay olarak kaydedilir (beklenen sürümle). `start/pause/resume` ve yürüyen görevde `abort` yalnız **komut** gönderir; durum, araç `MissionStarted`/`MissionPaused`/... olgusunu bildirince değişir. Böylece sunucu "başladı" sanırken araç başlamamış olamaz.
+- **Modüller arası:** Missions, Fleet'e yalnız `Contracts`'taki `ICommandDispatcher` ve `IVehicleDirectory` üzerinden ulaşır (A1).
+
+## Komut yolu (Faz 3, ADR-10)
+
+Ayrıntı: [`diagrams/seq-komut.md`](diagrams/seq-komut.md). Özet: sunucuda `pending → sent`, ajanda `duplicate → expired → rejected → unsupported → accepted → executed | failed` denetim zinciri; `accepted` yürütmeden önce ve tekrar kaydıyla aynı işlemde yazılır (en çok bir kez yürütme). Sunucu 5 sn'de bir süresi dolanları `expired` yapar.
+
+**Ajanda Command deseni** (CD-2'nin parçası, Faz 5'te çizilecek): `Command` soyut sınıfı ← 8 somut komut; `CommandFactory` `type` metninden sınıfı seçer; `CommandExecutor` denetler ve yürütür. Araç tarafındaki görev olayları adaptörün `events` kuyruğundan `EventPump` ile outbox'a akar (veri merkezli yapı, ADR-05).
+
+## Mesaj sözleşmesi
+
+Şemaların tek kaynağı ajandaki pydantic modelleri (`fleet_agent/models.py`). `python -m fleet_agent.schemas.export` → [`schemas/`](schemas/) (konu başına bir JSON Schema dosyası, `$ref`'siz, kendi içinde yeterli). İki test ayrışmayı yakalar:
+
+- Ajan: `tests/test_schemas_export.py`, dosyalar modellerle güncel değilse kırılır.
+- .NET: `Contract/MessageSchemaTests.cs`, sunucunun ürettiği `cmd` mesajını ve okuduğu dört mesajın (.NET kayıt tiplerinin) serileştirilmiş halini şemalarla doğrular. Bir alan adı iki dilde farklılaşırsa zorunlu alan eksik çıkar (TD-08'in güvencesi).
 
 ## Otomatik mimari kurallar
 

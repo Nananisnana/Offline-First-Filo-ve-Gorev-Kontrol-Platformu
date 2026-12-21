@@ -41,3 +41,84 @@ export type VehicleTickMessage = {
   vehicleId: string;
   point: TelemetryPoint;
 };
+
+// Faz 3: görevler ve komutlar. Kaynak: Missions/Application/MissionContracts.cs, Fleet/Application/CommandQueries.cs.
+
+export type MissionState =
+  | "draft"
+  | "assigned"
+  | "accepted"
+  | "running"
+  | "paused"
+  | "completed"
+  | "aborted"
+  | "failed";
+
+export type Waypoint = { x: number; y: number; depth: number; speed: number };
+
+export type Mission = {
+  missionId: string;
+  name: string;
+  vehicleId: string | null;
+  state: MissionState;
+  waypoints: Waypoint[];
+  currentWaypoint: number;
+  createdBy: string;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  version: number;
+  updatedAt: string;
+};
+
+/** Görev akışındaki bir olay. `applied = false`: kayıtta ama durum makinesine uymadığı için durumu değiştirmedi. */
+export type MissionEvent = {
+  globalSeq: number;
+  version: number;
+  type: string;
+  source: "agent" | "server";
+  vehicleId: string | null;
+  userId: string | null;
+  occurredAt: string;
+  recordedAt: string;
+  data: Record<string, unknown>;
+  applied: boolean;
+};
+
+export type MissionDetail = { mission: Mission; events: MissionEvent[] };
+
+export type MissionReplay = { mission: Mission; events: MissionEvent[]; samples: TelemetryPoint[] };
+
+export type CommandStatus = "pending" | "sent" | "accepted" | "executed" | "failed" | "rejected" | "expired";
+
+export type VehicleCommand = {
+  cmdId: string;
+  vehicleId: string;
+  type: string;
+  args: Record<string, unknown>;
+  issuedBy: string;
+  issuedAt: string;
+  expiresAt: string;
+  status: CommandStatus;
+  ackDetail: string | null;
+  updatedAt: string;
+};
+
+/** SignalR `MissionStateChanged` (fleet grubu). */
+export type MissionStateChangedMessage = {
+  missionId: string;
+  vehicleId: string | null;
+  state: MissionState;
+  currentWaypoint: number;
+  version: number;
+};
+
+/** SignalR `CommandAcknowledged` (`vehicle:{id}` grubu). */
+export type CommandAcknowledgedMessage = {
+  cmdId: string;
+  vehicleId: string;
+  type: string;
+  status: CommandStatus;
+  detail: string | null;
+  at: string;
+};

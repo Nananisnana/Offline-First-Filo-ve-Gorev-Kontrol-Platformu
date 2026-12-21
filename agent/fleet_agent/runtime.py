@@ -6,6 +6,8 @@ bilinçli bir istisna olarak kabul edildi (plan bölüm 5).
 
 Veri akışı (ADR-05): ``Sampler`` → ``Outbox`` (disk) → ``Drainer`` → ``Uplink`` (MQTT).
 Sampler ağın durumunu bilmez; bağlantı yokken de diske yazmaya devam eder.
+Komut yolu (ADR-10): ``Uplink`` (``cmd``) → ``CommandExecutor`` → adaptör → onay ``Outbox``'a.
+Görev olayları: adaptörün ``events`` kuyruğu → ``EventPump`` → ``Outbox``.
 """
 
 from __future__ import annotations
@@ -18,10 +20,12 @@ import structlog
 
 from fleet_agent import __version__
 from fleet_agent.adapters.registry import AdapterRegistry
+from fleet_agent.commands.executor import CommandExecutor
 from fleet_agent.config import AgentSettings
+from fleet_agent.event_pump import EventPump
 from fleet_agent.models import StateMessage
 from fleet_agent.outbox import Outbox
-from fleet_agent.ports import capabilities_of
+from fleet_agent.ports import MissionExecutor, capabilities_of
 from fleet_agent.sampler import Sampler
 from fleet_agent.uplink import Drainer, NotConnectedError, Uplink
 
@@ -37,7 +41,11 @@ class AgentRuntime:
         self.source = AdapterRegistry.create(settings.adapter, settings)
         self.capabilities = capabilities_of(self.source)
         self.outbox = Outbox(settings.outbox_path, telemetry_cap=settings.outbox_telemetry_cap)
-        self.uplink = Uplink(settings, state_provider=self.current_state)
+        self.executor = CommandExecutor(self.source, self.outbox, settings.vehicle_id)
+        self.uplink = Uplink(settings, state_provider=self.current_state, on_command=self.executor.handle)
+        self.event_pump = (
+            EventPump(self.source.events, self.outbox) if isinstance(self.source, MissionExecutor) else None
+        )
         self.drainer = Drainer(
             self.outbox, self.uplink, settings.vehicle_id, on_drained=self.uplink.publish_state
         )
@@ -53,6 +61,7 @@ class AgentRuntime:
             last_seq=self.outbox.last_telemetry_seq,
             pending_outbox=self.outbox.pending_count,
             config_version=0,
+            mission=self.source.mission_summary() if isinstance(self.source, MissionExecutor) else None,
         )
 
     async def _report_state(self) -> None:
@@ -93,6 +102,8 @@ class AgentRuntime:
                 tg.create_task(self.uplink.run(), name="uplink")
                 tg.create_task(self.drainer.run(), name="drainer")
                 tg.create_task(self.sampler.run(), name="sampler")
+                if self.event_pump is not None:
+                    tg.create_task(self.event_pump.run(), name="event-pump")
                 tg.create_task(self._report_state(), name="state-reporter")
                 tg.create_task(self._purge_acked(), name="outbox-purge")
         finally:

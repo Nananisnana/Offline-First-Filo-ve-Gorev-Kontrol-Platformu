@@ -1,6 +1,6 @@
 import asyncio
 
-from fleet_agent.models import AgentEvent, Metrics, MissionSpec, SafeAction, TelemetrySample
+from fleet_agent.models import AgentEvent, Metrics, MissionSpec, MissionSummary, SafeAction, TelemetrySample
 from fleet_agent.ports import (
     MissionExecutor,
     SafeActionExecutor,
@@ -26,6 +26,9 @@ class FullVehicle(OnlyTelemetry, MissionExecutor, SafeActionExecutor):
 
     def __init__(self) -> None:
         self.events: asyncio.Queue[AgentEvent] = asyncio.Queue()
+
+    def mission_summary(self) -> MissionSummary | None:
+        return None
 
     async def load_mission(self, mission: MissionSpec) -> None: ...
 

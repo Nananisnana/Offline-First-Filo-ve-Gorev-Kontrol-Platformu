@@ -7,6 +7,7 @@ namespace FleetControl.Modules.Fleet.Infrastructure;
 internal sealed class FleetDbContext(DbContextOptions<FleetDbContext> options) : DbContext(options)
 {
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<VehicleCommand> Commands => Set<VehicleCommand>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +30,25 @@ internal sealed class FleetDbContext(DbContextOptions<FleetDbContext> options) :
             e.Property(v => v.ConfigVersionApplied).HasColumnName("config_version_applied");
             e.Property(v => v.AgentVersion).HasColumnName("agent_version");
             e.Property(v => v.UpdatedAt).HasColumnName("updated_at");
+        });
+        modelBuilder.Entity<VehicleCommand>(e =>
+        {
+            e.ToTable("commands");
+            e.HasKey(c => c.CmdId);
+            e.Ignore(c => c.IsOpen);
+            e.Ignore(c => c.IsFinal);
+            e.Property(c => c.CmdId).HasColumnName("cmd_id");
+            e.Property(c => c.VehicleId).HasColumnName("vehicle_id");
+            e.Property(c => c.Type).HasColumnName("type");
+            e.Property(c => c.ArgsJson).HasColumnName("args").HasColumnType("jsonb");
+            e.Property(c => c.IssuedBy).HasColumnName("issued_by");
+            e.Property(c => c.IssuedAt).HasColumnName("issued_at");
+            e.Property(c => c.ExpiresAt).HasColumnName("expires_at");
+            e.Property(c => c.Status).HasColumnName("status").HasConversion(
+                s => s.ToString().ToLowerInvariant(),
+                s => Enum.Parse<CommandStatus>(s, true));
+            e.Property(c => c.AckDetail).HasColumnName("ack_detail");
+            e.Property(c => c.UpdatedAt).HasColumnName("updated_at");
         });
     }
 }

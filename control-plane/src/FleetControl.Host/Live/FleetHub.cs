@@ -46,4 +46,6 @@ public static class LiveMessages
 {
     public const string VehiclePresenceChanged = "VehiclePresenceChanged";
     public const string VehicleTick = "VehicleTick";
+    public const string MissionStateChanged = "MissionStateChanged";
+    public const string CommandAcknowledged = "CommandAcknowledged";
 }

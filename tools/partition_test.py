@@ -9,7 +9,9 @@ Adımlar:
  5. Kesinti penceresindeki örnekler ``check_integrity`` ile denetlenir: kayıp, boşluk, kopya.
  6. Sonuç ``docs/measurements/partition-<tarih>.json`` dosyasına yazılır.
 
-Komut adımı (kısa ömürlü komut → ``expired``) Faz 3'te eklenir; o zamana kadar alan ``null``dır.
+Komut adımı (ADR-10): araç çevrimdışıyken iki ``agent.ping`` gönderilir. Broker kalıcı oturumda ikisini de
+saklar ve bağlantı dönünce teslim eder. Kısa ömürlü olanın (5 sn) süresi dolmuştur: araç onu yürütmeden
+``expired`` onaylar (``expired_commands_executed`` = 0 olmalı). Uzun ömürlü olan yürütülür (``executed``).
 
 Kullanım:
     python tools/partition_test.py 300                 # 5 dk, veh-01
@@ -35,6 +37,9 @@ from check_integrity import REPO_ROOT, IntegrityReport, check, default_dsn, prin
 
 NFR_OFFLINE_DETECT_S = 10.0
 NFR_DRAIN_S = 30.0
+SHORT_TTL_S = 5
+OPEN_STATUSES = {"pending", "sent", "accepted"}
+AGENT_RAN = {"accepted", "executed", "failed"}  # araç komutu yürütmeye başladıysa görülen durumlar
 
 
 def log(msg: str) -> None:
@@ -53,6 +58,29 @@ def api_get(api: str, path: str) -> Any:
 def api_ok(api: str, path: str) -> bool:
     with urllib.request.urlopen(f"{api}{path}", timeout=5) as res:
         return bool(res.status == 200)
+
+
+def api_post(api: str, path: str, body: dict[str, Any]) -> Any:
+    req = urllib.request.Request(
+        f"{api}{path}",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=5) as res:
+        return json.load(res)
+
+
+def send_ping(api: str, vehicle_id: str, ttl_s: int) -> str:
+    body = {"type": "agent.ping", "ttlSeconds": ttl_s}
+    return str(api_post(api, f"/api/vehicles/{vehicle_id}/commands", body)["cmdId"])
+
+
+def command(api: str, vehicle_id: str, cmd_id: str) -> dict[str, Any]:
+    for c in api_get(api, f"/api/vehicles/{vehicle_id}/commands?limit=200"):
+        if c["cmdId"] == cmd_id:
+            return dict(c)
+    raise LookupError(f"komut bulunamadı: {cmd_id}")
 
 
 def vehicle(api: str, vehicle_id: str) -> dict[str, Any]:
@@ -186,6 +214,10 @@ def main(argv: list[str] | None = None) -> int:
                 "çevrimdışı tespiti", lambda: not vehicle(args.api, args.vehicle)["online"], 60, 0.2
             )
             log(f"Çevrimdışı görüldü: {offline_s:.1f} sn")
+            # Komut adımı: araç çevrimdışıyken bir kısa, bir uzun ömürlü komut
+            short_cmd = send_ping(args.api, args.vehicle, SHORT_TTL_S)
+            long_cmd = send_ping(args.api, args.vehicle, int(args.outage_s) + 300)
+            log(f"Çevrimdışı araca komut: kısa {short_cmd} ({SHORT_TTL_S} sn), uzun {long_cmd}")
             remaining = args.outage_s - (datetime.now(UTC) - t0).total_seconds()
             if remaining > 0:
                 log(f"Kesinti sürüyor, {remaining:.0f} sn bekleniyor…")
@@ -201,6 +233,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         log(f"Yeniden çevrimiçi: {reconnect_s:.1f} sn (ajanın üstel bekleme süresi dahil)")
         wait_until("kuyruk boşaldı", lambda: drained(conn, args.vehicle, t0, t1), 180, 0.5)
+        wait_until(
+            "komutlar sonuçlandı",
+            lambda: all(
+                command(args.api, args.vehicle, c)["status"] not in OPEN_STATUSES
+                for c in (short_cmd, long_cmd)
+            ),
+            60,
+            0.5,
+        )
         time.sleep(1.0)
 
         # 5. Bütünlük
@@ -223,6 +264,17 @@ def main(argv: list[str] | None = None) -> int:
     connected_at = datetime.fromisoformat(connected["timestamp"]) if connected else None
     drain_s = (
         round(max(0.0, (last_rx - connected_at).total_seconds()), 2) if last_rx and connected_at else None
+    )
+    short = command(args.api, args.vehicle, short_cmd)
+    long = command(args.api, args.vehicle, long_cmd)
+    ran = {e.get("cmd_id") for e in events if e.get("event") in {"command_executed", "command_failed"}}
+    agent_saw_expired = any(
+        e.get("event") == "command_expired" and e.get("cmd_id") == short_cmd for e in events
+    )
+    expired_executed = int(short["status"] in AGENT_RAN or short_cmd in ran)
+    log(
+        f"Kısa ömürlü komut: {short['status']} ({short['ackDetail']}); araç süresinin dolduğunu gördü: "
+        f"{agent_saw_expired}. Uzun ömürlü komut: {long['status']} ({long['ackDetail']})"
     )
     drained_evt = first_event(events, "outbox_drained")
     agent_drain_s = float(drained_evt["duration_s"]) if drained_evt else None
@@ -249,7 +301,15 @@ def main(argv: list[str] | None = None) -> int:
         "agent_drain_log_rows": agent_drain_rows,
         "offline_detected_s": round(offline_s, 1),
         "reconnect_s": round(reconnect_s, 1),
-        "expired_commands_executed": None,
+        "expired_commands_executed": expired_executed,
+        "commands": {
+            "short_ttl_s": SHORT_TTL_S,
+            "short_status": short["status"],
+            "short_detail": short["ackDetail"],
+            "short_agent_saw_expired": agent_saw_expired,
+            "long_status": long["status"],
+            "long_detail": long["ackDetail"],
+        },
         "nfr1": {
             "lost_0": report.lost == 0,
             "gaps_0": report.seq_gaps == 0,
@@ -257,13 +317,17 @@ def main(argv: list[str] | None = None) -> int:
             "offline_detected_le_10s": offline_s <= NFR_OFFLINE_DETECT_S,
             "drain_le_30s": drain_s is not None and drain_s <= NFR_DRAIN_S,
         },
-        "notes": "expired_commands_executed: komut adımı Faz 3'te eklenecek",
+        "adr10": {
+            "short_command_expired": short["status"] == "expired",
+            "expired_commands_executed_0": expired_executed == 0,
+            "queued_command_executed": long["status"] == "executed",
+        },
         "env": {
             "commit": git_commit(),
             "runner": "github-actions" if os.environ.get("GITHUB_ACTIONS") else "local",
         },
     }
-    result["passed"] = all(result["nfr1"].values())  # type: ignore[union-attr]
+    result["passed"] = all(result["nfr1"].values()) and all(result["adr10"].values())  # type: ignore[union-attr]
 
     args.out.mkdir(parents=True, exist_ok=True)
     name = f"partition-{t0.strftime('%Y-%m-%d')}-{int(actual_outage)}s.json"

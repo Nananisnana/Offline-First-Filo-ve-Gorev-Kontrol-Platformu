@@ -1,4 +1,5 @@
 using FleetControl.Contracts.Fleet;
+using FleetControl.Contracts.Missions;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.Live;
 
@@ -6,11 +7,19 @@ namespace FleetControl.Host.Live;
 
 /// <summary>
 /// Observer: olay yolundaki modül olaylarını dinler ve panele iter. Yayınlayan modül paneli tanımaz;
-/// yeni bir canlı mesaj eklemek için burada bir işleyici eklemek yeterlidir.
-/// (Görev, alarm ve komut olayları kendi fazlarında eklenir.)
+/// yeni bir canlı mesaj eklemek için burada bir işleyici eklemek yeterlidir. (Alarm olayları Faz 4'te.)
 /// </summary>
-internal sealed class LiveEventForwarder(ILivePush live) : IEventHandler<VehiclePresenceChanged>
+internal sealed class LiveEventForwarder(ILivePush live)
+    : IEventHandler<VehiclePresenceChanged>, IEventHandler<MissionStateChanged>, IEventHandler<CommandAcknowledged>
 {
     public Task HandleAsync(VehiclePresenceChanged e, CancellationToken ct) =>
         live.ToFleetAsync(LiveMessages.VehiclePresenceChanged, e, ct);
+
+    /// <summary>Görev listesi ve filo kartları herkeste güncellensin: bütün panellere.</summary>
+    public Task HandleAsync(MissionStateChanged e, CancellationToken ct) =>
+        live.ToFleetAsync(LiveMessages.MissionStateChanged, e, ct);
+
+    /// <summary>Komut geçmişi yalnız o aracın sayfasında görünür: araç grubuna.</summary>
+    public Task HandleAsync(CommandAcknowledged e, CancellationToken ct) =>
+        live.ToVehicleAsync(e.VehicleId, LiveMessages.CommandAcknowledged, e, ct);
 }

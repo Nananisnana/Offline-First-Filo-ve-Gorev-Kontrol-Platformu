@@ -117,7 +117,7 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *Soğuk başlangıç kaybı bulundu ve giderildi:* ilk temiz kurulumda her aracın ilk 1-2 örneği yoktu (`min(seq) = 2..3`). Neden: broker'da kontrol düzleminin kalıcı oturumu ilk aboneliğine kadar yok; araçlar daha önce bağlanıp yayın yaptı, broker PUBACK verdi ama mesajı kuyruklayacak abone yoktu. Ajan açısından "teslim edildi" doğru (broker onayladı), uçtan uca değil (TD-05'in bir yüzü). Çözüm: compose'da araçlar kontrol düzleminin sağlıklı olmasını bekliyor; sonrasında bütün araçlar `seq 1..N` eksiksiz. Oturum bir kez oluştuktan sonra kontrol düzlemi kapalıyken gelenler broker'da bekler (Faz 1 gözlemi).
 - *Boşaltma bildirimi sürekli örneklemede hiç tetiklenmiyordu:* "kuyruk tam 0" anı, 5 Hz'de yeni örnek her 200 ms'de geldiği için gözlenemiyordu. Ölçüt "bekleyen ≤ 5" olarak değişti; testle (`test_ornekleme_surerken_de_yetisildigi_bildirilir`) korunuyor.
 - *30 sn'lik deneme:* 150 beklenen, 150 saklanan, kayıp 0, boşluk 0, kopya 0; çevrimdışı tespiti 7,1-7,3 sn; yeniden bağlanma ağ döndükten 9-12 sn sonra (ajanın üstel beklemesi); boşaltma < 1 sn.
-- **5 dk'lık ölçüm (NFR-1), commit `35e0161`:** [`docs/measurements/partition-2026-12-21-300s.json`](measurements/partition-2026-12-21-300s.json). `veh-01`, 5 Hz, 300 sn kesinti: beklenen 1.500, saklanan 1.500, **kayıp 0, boşluk 0, kopya 0**; çevrimdışı tespiti 7,7 sn (hedef ≤ 10); yeniden bağlanma ağ döndükten 4,9 sn sonra; 1.500 örneğin boşalması 0,29 sn (hedef ≤ 30). Aynı oturumda diğer iki araç baştan beri `seq 1..N` eksiksiz. Commit'ten önce aynı kodla yapılan ilk ölçüm de aynı sonucu verdi (1.500/1.500; tespit 6,9 sn, yeniden bağlanma 14,4 sn, boşaltma 0,28 sn): yeniden bağlanma süresi üstel beklemenin o anki adımına göre değişir, kayıp ölçütleri değişmez. "Süresi dolmuş komut 0 kez" ölçütü Faz 3'te komutlar gelince ölçülecek.
+- **5 dk'lık ölçüm (NFR-1), commit `35e0161`:** [`docs/measurements/partition-2026-12-21-300s.json`](measurements/partition-2026-12-21-300s.json). `veh-01`, 5 Hz, 300 sn kesinti: beklenen 1.500, saklanan 1.500, **kayıp 0, boşluk 0, kopya 0**; çevrimdışı tespiti 7,7 sn (hedef ≤ 10); yeniden bağlanma ağ döndükten 4,9 sn sonra; 1.500 örneğin boşalması 0,29 sn (hedef ≤ 30). Aynı oturumda diğer iki araç baştan beri `seq 1..N` eksiksiz. Commit'ten önce aynı kodla yapılan ilk ölçüm de aynı sonucu verdi (1.500/1.500; tespit 6,9 sn, yeniden bağlanma 14,4 sn, boşaltma 0,28 sn): yeniden bağlanma süresi üstel beklemenin o anki adımına göre değişir, kayıp ölçütleri değişmez. "Süresi dolmuş komut 0 kez" ölçütü Faz 3'te ölçüldü (aşağıda).
 - *Paneldeki kanıt:* kesinti sırasında araç sayfasında gri bant açık ve içi boş ([ekran görüntüsü](measurements/partition-2026-12-21-panel-cevrimdisi.png)); boşaltmadan sonra bandın içi eski zaman damgalı verilerle kesintisiz dolu ([ekran görüntüsü](measurements/partition-2026-12-21-panel-bosaltma-sonrasi.png)). Son örnek ile bandın başlangıcı arasındaki ~7 sn, broker'ın kopuşu fark etme süresidir (1,5 × keepalive).
 - *Boşaltma neden bu kadar hızlı?* Yerel broker; 1.500 örnek 8 mesaj, aynı anda 4'ü yolda. Gerçek saha ağında süre bağlantı hızına bağlı olur; ölçüt (≤ 30 sn) bu yüzden geniş tutuldu.
 
@@ -135,3 +135,62 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *Ajan süreci kesinti sırasında çökerse?* Outbox diskte; yeniden başlayınca sayaçlar ve bekleyen satırlar yerinde, boşaltma kaldığı yerden sürer (`test_yeniden_acilinca_sayaclar_ve_sira_korunur`).
 - *Sıra boşluğu ile kayıp aynı şey mi?* Hayır: `check_integrity` boşluğu, aracın `DataDropped` ile bildirdiği aralıklarla karşılaştırır; açıklanmayan kısım "kayıp"tır.
 - *"Kopya 0" anlamlı mı, birincil anahtar zaten engellemiyor mu?* Engelliyor; tekrar teslimler `ON CONFLICT DO NOTHING` ile atlanır. Ölçüm, tekilliğin veritabanı düzeyinde sağlandığını doğrular; tekrar teslimin olmadığını değil.
+
+## Faz 3 — Görevler (21 Aralık 2026)
+
+**Ne yaptık**
+
+- SharedKernel: `AggregateRoot` (sürüm, kaydedilmemiş olaylar, geçmişten yükleme), `IEventStore` + `PostgresEventStore(schema)` (beklenen sürümle ekleme, `event_id` ile yinelemeye dayanıklı olgu ekleme, ham ekleme, akış ve global okuma; akış başına danışma kilidi), `EventTypeRegistry`, `IStreamProjector` (okuma modeli aynı işlemde).
+- Missions modülü: `Mission` aggregate + **State deseni** (`MissionState` ← 8 durum), 10 olay tipi, `EventSourcedMissionRepository`, `MissionProjector` (`missions.missions`), `MissionService` (oluştur, ata, başlat, duraklat, sürdür, iptal; denetim kaydı; `MissionStateChanged`), `MissionFactService` + `MissionEventsMqttHandler` (araç olguları), `MissionQueries` (liste, ayrıntı + `applied` bayrağı, tekrar oynatma), `MissionsController` + hata filtresi (409/404/400).
+- Fleet modülü: `VehicleCommand` (yalnız ileri giden durum), `CommandDispatcher` (Contracts'taki `ICommandDispatcher` Facade'ı), `CommandPublisher`, `CommandAckService` + `cmd-ack` işleyicisi, `CommandExpiryService` (5 sn), `VehicleCommandsController`, `fleet.commands` tablosu.
+- Identity: `identity.audit_entries` ve `IAuditWriter` (Faz 4'teki JWT'ye kadar aktör `anonymous`).
+- Ajan: **Command deseni** (`Command` ← 8 somut komut, `CommandFactory`), `CommandExecutor` (tekrar → süre → tür → yetenek → accepted → executed/failed), `processed_commands` ile en çok bir kez yürütme, `SimAdapter` görev yürütme (waypoint takibi, duraklatma, güvenli eylemle iptal, batarya bitince `MissionFailed`), `EventPump` (adaptör olayları → outbox), `Uplink` `cmd` aboneliği.
+- Panel: `/missions` (liste, durum süzgeci), `/missions/new` (plana tıklayarak waypoint, yalnız `mission` yetenekli araçlar), `/missions/[id]` (ilerleme, canlı konum ve iz, olay kaydı, State'e göre etkin düğmeler, bitmiş görevde tek istekle tekrar oynatma: kaydırıcı, ×1-×30 hız), araç sayfasında komut paneli ve geçmişi, filo kartlarında aktif görev; SignalR `MissionStateChanged` ve `CommandAcknowledged` sorguları tazeler.
+- Sözleşme: `python -m fleet_agent.schemas.export` → `docs/schemas/*.schema.json`; ajanda güncellik testi, .NET'te `MessageSchemaTests` (NJsonSchema, MIT).
+- Araçlar: `tools/smoke.py` (Faz 3 adımları; giriş ve alarm Faz 4'te), `partition_test.py`'ye komut adımı (`expired_commands_executed`, `adr10` bölümü); CI `e2e` işine duman testi eklendi.
+- Belgeler: ADR-04, ADR-08, ADR-10; CD-3 sınıf ve durum diyagramı (PlantUML, SVG + PNG); komut sıra diyagramı; mimari belgesine görev ve komut yolu, mesaj sözleşmesi.
+- Testler: ajan 79 (komut 12, simülatör görevi 6, sözleşme, EventPump, uplink komut, şema güncelliği dahil); .NET 172 (mimari 33, entegrasyon 30: olay deposu 10, görev API 5, komut API 5; sözleşme 9).
+
+**Bitti ölçütü**
+
+- *4 waypoint'lik görev:* panelden oluştur → ata → araç kabul etti → başlat → araç havuz planında ilerler → Completed → aynı sayfada tekrar oynatılır. Playwright ile panel üzerinden ve `tools/smoke.py` ile REST üzerinden doğrulandı (geliştirme koşusu: kabul 0,5 sn, tamamlanma 20,6 sn, 127 kare, 9 olay, yol 21 m).
+- *Kesintide verilen kısa ömürlü komut `expired` olur:* `partition_test.py 30` geliştirme koşusu: 5 sn'lik ping `expired`, ajan `command_expired` günlüğü yazdı, `expired_commands_executed = 0`; 330 sn'lik ping bağlanınca `executed "pong"`; aynı koşuda NFR-1 ölçütleri de geçti.
+
+**Neden böyle**
+
+- *Event sourcing neden yalnız görev ve alarmda?* Tekrar oynatma gereksinimi yalnız orada; görevin olaylarının çoğu zaten araçtan gelen olgular. Araç kaydı ve telemetri için olay kaydı maliyet getirir, kazanç getirmez (ADR-04, KISS).
+- *State deseni neden enum + switch değil?* Her durumun kuralları kendi sınıfında: "Paused'da ne yapılabilir?" sorusunun cevabı tek dosyada, 6 satır. Switch'te aynı bilgi beş işlem × sekiz durum olarak dağılırdı; yeni durum bütün switch'lere dokunurdu (OCP). Varsayılanın "izin yok" olması unutulan bir durumun yanlışlıkla izin vermesini önler. Testler durum × işlem tablosunun tamamını dolaşır (`MissionStateTests`).
+- *Neden "start" durumu hemen Running yapmıyor?* Sunucu yalnız komut gönderir; araç `MissionStarted` bildirince durum değişir. Aksi halde araç çevrimdışıyken panel "yürütülüyor" derdi ama araç hiç başlamamış olurdu. Sunucunun kendi verebileceği kararlar (atama, araç henüz yürütmüyorken iptal) sunucu olayıdır.
+- *Araçtan geçersiz olgu gelirse neden reddetmiyoruz?* Olgu araçta olmuştur; reddetmek bilgiyi kaybettirir. Kayda girer, durum değişmez, panelde üstü çizili ve "(uygulanmadı)" görünür. Yeniden kurmada aynı kural uygulandığı için sonuç her seferinde aynı (deterministik).
+- *İki operatör aynı anda "başlat" derse?* Sunucu olayları beklenen sürümle eklenir; ikincisi `ConcurrencyException` → 409. Araç olgularında beklenen sürüm yok (olgu reddedilemez), sıra danışma kilidiyle korunur.
+- *Okuma modeli neden aynı işlemde?* Ayrı bir projeksiyon işçisi "olay yazıldı ama liste eski" aralığı yaratırdı ve kendi imlecini tutmak zorunda kalırdı. Akış küçük (≤ 60 olay), her eklemede baştan kurmak ucuz (KISS).
+- *Komut neden "en çok bir kez" yürütülüyor, "en az bir kez" değil?* `accepted` yürütmeden önce yazılır. Ajan tam yürütürken çökerse komut sonuçsuz kalır (sunucu `expired` yazar) ama ikinci kez yürütülmez. Görev komutlarında çift yürütme (iki kez `mission.start`) belirsiz durum üretirdi; sonuçsuz komut ise panelde görünür ve operatör yeniden gönderir.
+- *Sunucu `expired` dedikten sonra araç `executed` derse?* Araç kazanır: araç gerçekte yürütmüştür. Yalnız bu geçiş izinli; diğer son durumlar değişmez (`VehicleCommandTests`).
+- *Komut yürütücü araç türünü nasıl biliyor?* Bilmiyor: her komut gereken arayüzü `requires` ile bildirir, yürütücü `isinstance` ile bakar (ADR-08). Görev yürütemeyen bir araca görev komutu `rejected "unsupported"` olur, istisna fırlatmaz (LSP).
+- *Tekrar oynatma neden tek istek?* `/replay` olayları ve pencere telemetrisini birlikte döner; kaydırıcı tarayıcıda ikili aramayla kareyi bulur. Kare başına istek sunucuyu ve ağı gereksiz yorardı; bitmiş görevin kaydı değişmez (`staleTime: Infinity`).
+- *Mesaj sınıfları iki dilde iki kez tanımlı; ayrışmayı ne yakalar?* Şemaların kaynağı pydantic; dışa aktarılan JSON Schema'ya karşı .NET'in ürettiği `cmd` ve okuduğu dört mesajın .NET kayıt tipi doğrulanır. Bir alan adı değişirse "zorunlu alan eksik" ile kırılır (TD-08'in güvencesi).
+
+**Gözlemler (rapora girecek)**
+
+- *NJsonSchema `$defs` referanslarını çözmüyor ve `const` anahtarını yok sayıyor:* ilk sözleşme testi `#/$defs/Metrics has not been resolved` ile çöktü; `v: 2` olan mesaj da geçerli sayıldı (testin kendisini denetleyen negatif vaka sayesinde görüldü). Dışa aktarıcı artık referansları yerine yazıyor ve `const` yanına eşdeğeri `enum: [değer]` ekliyor; anlam değişmedi, dosyalar her doğrulayıcıda kendi içinde yeterli.
+- *Panelde `400 Bad Request`:* görev sayfasının iz sorgusu `from=…+00:00` gönderiyordu; URL'de `+` boşluğa dönüşüyor. Playwright koşusunun konsol çıktısında yakalandı, `encodeURIComponent` ile giderildi.
+- *Simülatörde görev süresi:* 4 m'lik kare rota, 1 m/s hız ve 1 m derinlikte ~20 sn sürüyor (dönüş hızı 45°/sn ve derinlik değişimi 0,3 m/sn sınırlı). Duman testi bu yüzden rotayı aracın o anki konumunun çevresine çiziyor; süre aracın havuzdaki yerinden bağımsız.
+- *Komutun broker'da beklediği görüldü:* kesinti sırasında gönderilen iki komut da sunucuda `sent` oldu (broker yayını kabul etti), araç bağlanınca ikisi de teslim edildi; ayrımı aracın süre denetimi yaptı. Sunucu tarafındaki `expired` kararı 5 sn'lik süre dolduktan ≤ 5 sn sonra yazıldı (`no_ack_before_expiry`), aracın kendi `expired` onayı son durumu değiştirmedi.
+
+**Bilinen sınırlamalar (bu fazda eklenen)**
+
+| ID | Sınırlama | Neden kabul edildi | Ne olursa giderilir |
+|---|---|---|---|
+| TD-13 | Ajandaki yüklü görev bellekte. Ajan görev sırasında yeniden başlarsa araç görevi unutur; sunucuda görev Running/Paused kalır. İptal komutu araçta `failed "mission_not_loaded"` olur, görev kapanmaz | Simülatörde yeniden başlatma demo akışında yok; olay kaydı ne olduğunu gösterir | Görev tanımını outbox'taki `kv`'ye yazıp açılışta geri yüklemek ya da "araçta yüklü olmayan görevin iptali" için aracın `MissionAborted` bildirmesi |
+| TD-14 | Denetim kaydı (`identity`) komut satırıyla (`fleet`) aynı veritabanı işleminde değil | Modüller ayrı şema ve ayrı DbContext; ortak işlem modül sınırını deler | Sunucuda outbox tablosu (TD-03 ile aynı çözüm) |
+| TD-15 | `global_seq` commit sırasıyla aynı değil: eşzamanlı iki eklemede küçük numara sonra commit olabilir | Faz 6'daki senkron imleci için önemli; bugün okuyan yok | Senkronda imleci "en büyük görülen − pencere" ile ilerletmek ya da `xmin` tabanlı sıralama |
+| TD-16 | `mission.assign` komutunun süresi (60 sn) araç çevrimdışıyken dolarsa görev Assigned'da kalır | Operatör Assigned'da iptal edip yeniden atayabilir (sunucuda iptal) | Atama süresi dolunca görevi otomatik Draft'a döndüren bir kural |
+
+**Sorulabilecekler**
+
+- *Görevin geçmişini nereden görüyorsun?* `missions.events`: her satır bir olay; `metadata.source` sunucu mu araç mı, `vehicleId`, `userId`, `correlationId`. Paneldeki olay kaydı bunun görüntüsü.
+- *Okuma modeli bozulursa?* Projektör akışı baştan kurar; satırı silip herhangi bir olayı yeniden eklemek (ya da bir projeksiyon komutu) onu yeniden üretir. Gerçek kaynak olaylardır.
+- *Aynı `WaypointReached` iki kez gelirse?* Aynı `event_id` → `ON CONFLICT DO NOTHING`, akış değişmez (`MissionApiTests` ve `EventStoreTests`).
+- *Başka bir araç benim görevime olay yazabilir mi?* Hayır: araç kimliği konudan alınır (broker ACL'i aracın yalnız kendi konusuna yazmasına izin verir) ve `MissionFactService` görevin atandığı araç değilse olguyu kaydetmez (uyarı günlüğü; entegrasyon testi).
+- *Komut çevrimdışı araca nasıl ulaşıyor?* Ajan kalıcı oturumla (`clean_start=False`, 7 gün) bağlanır ve `cmd` konusuna QoS 1 abonedir; broker mesajı aracın oturumunda saklar, bağlanınca teslim eder.
+- *Saatler kayarsa?* `expiresAt` sunucu saati, karşılaştırma araç saati (TD-04). Kayma süre penceresini o kadar kaydırır; çözüm göreli süre.

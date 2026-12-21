@@ -1,7 +1,14 @@
+using FleetControl.Modules.Missions.Application;
+using FleetControl.Modules.Missions.Infrastructure;
 using FleetControl.SharedKernel.Data;
+using FleetControl.SharedKernel.EventStore;
+using FleetControl.SharedKernel.Messaging;
 using FleetControl.SharedKernel.Modules;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace FleetControl.Modules.Missions;
 
@@ -10,10 +17,26 @@ namespace FleetControl.Modules.Missions;
 /// </summary>
 public sealed class MissionsModule : IModule
 {
-    public string Name => "missions";
+    public const string Schema = "missions";
+
+    public string Name => Schema;
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddDbContext<MissionsDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
+
+        // Modülün kendi olay kaydı; okuma modeli aynı işlemde projeksiyonla güncellenir.
+        // Anahtarlı kayıt: Alarms modülü (Faz 4) kendi şemasında ayrı bir kayıt tutar.
+        services.AddKeyedSingleton<IEventStore>(Schema, (sp, _) => new PostgresEventStore(
+            sp.GetRequiredService<NpgsqlDataSource>(), Schema, MissionEventTypes.Registry,
+            new MissionProjector(MissionEventTypes.Registry, sp.GetRequiredService<ILogger<MissionProjector>>())));
+
+        services.AddScoped<IMissionRepository, EventSourcedMissionRepository>();
+        services.AddScoped<IMissionReadModel, MissionReadModel>();
+        services.AddScoped<IMissionQueries, MissionQueries>();
+        services.AddScoped<IMissionService, MissionService>();
+        services.AddScoped<MissionFactService>();
+        services.AddSingleton<IMqttInboundHandler, MissionEventsMqttHandler>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

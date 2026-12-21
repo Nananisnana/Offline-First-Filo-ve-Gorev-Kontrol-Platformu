@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/config`` (retained): kurallar + örnekleme aralığı + sürüm.",
+  "properties": {
+    "configVersion": {
+      "minimum": 0,
+      "title": "Configversion",
+      "type": "integer"
+    },
+    "rules": {
+      "items": {
+        "description": "Bildirimsel kural: ``metric op threshold``, ``for_seconds`` boyunca doğruysa tetiklenir (ADR-09).",
+        "properties": {
+          "actions": {
+            "items": {
+              "properties": {
+                "action": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "stop",
+                        "surface"
+                      ],
+                      "title": "SafeAction",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "type": {
+                  "enum": [
+                    "raise_alarm",
+                    "safe_action"
+                  ],
+                  "title": "Type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "title": "RuleAction",
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "cooldownSeconds": {
+            "default": 60,
+            "minimum": 0,
+            "title": "Cooldownseconds",
+            "type": "integer"
+          },
+          "forSeconds": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Forseconds",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "<",
+              ">",
+              "<=",
+              ">=",
+              "=="
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "severity": {
+            "default": "warning",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "metric",
+          "op",
+          "threshold"
+        ],
+        "title": "Rule",
+        "type": "object"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "sampleIntervalS": {
+      "default": 1.0,
+      "exclusiveMinimum": 0,
+      "title": "Sampleintervals",
+      "type": "number"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "configVersion"
+  ],
+  "title": "ConfigMessage",
+  "type": "object"
+}

@@ -4,6 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import PoolMap from "@/components/PoolMap";
 import RequireSession from "@/components/RequireSession";
 import VehicleCard from "@/components/VehicleCard";
+import { useActiveMissions } from "@/lib/activeMissions";
 import { apiGet } from "@/lib/api";
 import { useVehicleSubscription } from "@/lib/fleetHub";
 import { useLiveStore } from "@/lib/liveStore";
@@ -30,6 +31,7 @@ function FleetView() {
     })),
   });
   const live = useLiveStore((s) => s.latest);
+  const missions = useActiveMissions();
   const latestById = new Map(list.map((v, i) => [v.vehicleId, newest(live[v.vehicleId], initial[i]?.data)]));
 
   if (vehicles.isError) {
@@ -40,7 +42,12 @@ function FleetView() {
     <div className="space-y-6">
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {list.map((v) => (
-          <VehicleCard key={v.vehicleId} vehicle={v} latest={latestById.get(v.vehicleId)} />
+          <VehicleCard
+            key={v.vehicleId}
+            vehicle={v}
+            latest={latestById.get(v.vehicleId)}
+            mission={missions.get(v.vehicleId)}
+          />
         ))}
         {vehicles.isSuccess && list.length === 0 && (
           <p className="text-slate-500">Henüz araç yok. Araçlar ilk durum mesajında otomatik kaydolur.</p>

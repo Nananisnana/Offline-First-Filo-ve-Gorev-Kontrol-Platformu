@@ -1,16 +1,21 @@
 using FleetControl.SharedKernel.Messaging;
+using FleetControl.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FleetControl.Tests.Integration;
 
 /// <summary>
 /// Kontrol düzlemini bellek içi test sunucusunda, gerçek PostgreSQL ile ayağa kaldırır.
-/// MQTT kapalıdır; MQTT mesajları modüllerin işleyicilerine doğrudan verilir.
+/// MQTT kapalıdır; gelen MQTT mesajları modüllerin işleyicilerine doğrudan verilir, giden yayınlar
+/// <see cref="Mqtt"/>'de toplanır.
 /// </summary>
 public sealed class FleetApiFactory(string connectionString, string mode = "field") : WebApplicationFactory<Program>
 {
+    internal RecordingMqttPublisher Mqtt { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -18,6 +23,7 @@ public sealed class FleetApiFactory(string connectionString, string mode = "fiel
         builder.UseSetting("MODE", mode);
         builder.UseSetting("INSTANCE_ID", $"{mode}-test");
         builder.UseSetting("Mqtt:Enabled", "false");
+        builder.ConfigureTestServices(services => services.AddSingleton<IMqttPublisher>(Mqtt));
     }
 
     /// <summary>Broker'dan gelmiş gibi bir MQTT mesajını ilgili modül işleyicilerine verir.</summary>

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/telemetry``: 1..200 örneklik toplu mesaj.",
+  "properties": {
+    "samples": {
+      "items": {
+        "properties": {
+          "m": {
+            "properties": {
+              "battery_pct": {
+                "title": "Battery Pct",
+                "type": "number"
+              },
+              "depth_m": {
+                "title": "Depth M",
+                "type": "number"
+              },
+              "heading_deg": {
+                "title": "Heading Deg",
+                "type": "number"
+              },
+              "pos_x": {
+                "title": "Pos X",
+                "type": "number"
+              },
+              "pos_y": {
+                "title": "Pos Y",
+                "type": "number"
+              },
+              "speed_mps": {
+                "title": "Speed Mps",
+                "type": "number"
+              },
+              "temp_c": {
+                "title": "Temp C",
+                "type": "number"
+              }
+            },
+            "required": [
+              "battery_pct",
+              "depth_m",
+              "heading_deg",
+              "speed_mps",
+              "pos_x",
+              "pos_y",
+              "temp_c"
+            ],
+            "title": "Metrics",
+            "type": "object"
+          },
+          "seq": {
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ts": {
+            "description": "Örneğin alındığı an, epoch milisaniye",
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "m",
+          "seq"
+        ],
+        "title": "SampleRecord",
+        "type": "object"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Samples",
+      "type": "array"
+    },
+    "sentAt": {
+      "title": "Sentat",
+      "type": "integer"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    },
+    "vehicleId": {
+      "title": "Vehicleid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "vehicleId",
+    "sentAt",
+    "samples"
+  ],
+  "title": "TelemetryMessage",
+  "type": "object"
+}

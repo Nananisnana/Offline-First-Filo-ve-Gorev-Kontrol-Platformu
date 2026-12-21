@@ -224,9 +224,17 @@ class Outbox:
         self.changed.set()
         return record
 
-    async def _add_cmd_ack(self, ack: CommandAck) -> None:
+    async def _add_cmd_ack(self, ack: CommandAck, *, record: bool = False) -> None:
         async with self._lock:
             try:
+                if record:
+                    await self.db.execute(
+                        "INSERT INTO processed_commands (cmd_id, status, ack, processed_at) "
+                        "VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT (cmd_id) DO UPDATE SET status = excluded.status, ack = excluded.ack, "
+                        "processed_at = excluded.processed_at",
+                        (ack.cmd_id, ack.status.value, ack.to_json(), self._clock()),
+                    )
                 await self._insert(KIND_CMD_ACK, ack.to_json())
                 await self.db.commit()
             except BaseException:
@@ -234,6 +242,25 @@ class Outbox:
                 raise
             self._pending[KIND_CMD_ACK] += 1
         self.changed.set()
+
+    # --- İşlenmiş komutlar (CommandExecutor) ---------------------------------------------------
+
+    async def record_cmd_ack(self, ack: CommandAck) -> None:
+        """Komutun son durumunu ``processed_commands``'a yazar ve onayı kuyruğa koyar; ikisi tek işlemde.
+
+        Böylece "komut işlendi" kaydı ile gönderilecek onay hiçbir an ayrışmaz: süreç arada çökse
+        ya ikisi de vardır ya hiçbiri.
+        """
+        await asyncio.shield(self._add_cmd_ack(ack, record=True))
+
+    async def processed_command(self, cmd_id: str) -> CommandAck | None:
+        """Bu komut daha önce işlendiyse en son onayı (tekrar teslimde yürütmemek için)."""
+        async with (
+            self._lock,
+            self.db.execute("SELECT ack FROM processed_commands WHERE cmd_id = ?", (cmd_id,)) as cur,
+        ):
+            row = await cur.fetchone()
+        return CommandAck.model_validate_json(row[0]) if row else None
 
     # --- Okuma ve onay (yalnız Uplink) ---------------------------------------------------------
 

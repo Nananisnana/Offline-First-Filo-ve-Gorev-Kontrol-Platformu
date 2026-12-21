@@ -31,6 +31,16 @@ public sealed class FleetModule : IModule
 
         services.AddSingleton<IMqttInboundHandler, StateMqttHandler>();
         services.AddScoped<IEventHandler<TelemetryStored>, TelemetryStoredHandler>();
+
+        // Komutlar (ADR-10): kayıt → yayın → onay → süre dolumu
+        services.AddScoped<ICommandRepository, EfCommandRepository>();
+        services.AddScoped<CommandPublisher>();
+        services.AddScoped<ICommandDispatcher, CommandDispatcher>();
+        services.AddScoped<CommandAckService>();
+        services.AddScoped<CommandMaintenance>();
+        services.AddScoped<ICommandQueries, CommandQueries>();
+        services.AddSingleton<IMqttInboundHandler, CommandAckMqttHandler>();
+        services.AddHostedService<CommandExpiryService>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

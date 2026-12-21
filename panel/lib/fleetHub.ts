@@ -6,18 +6,31 @@ import { useEffect } from "react";
 import { API_URL } from "./api";
 import { type HubStatus, useLiveStore } from "./liveStore";
 import { getSession } from "./session";
-import type { PresenceEvent, VehicleTickMessage } from "./types";
+import type {
+  CommandAcknowledgedMessage,
+  MissionStateChangedMessage,
+  PresenceEvent,
+  VehicleTickMessage,
+} from "./types";
 
 // Tarayıcı başına tek SignalR bağlantısı (/hubs/fleet). Bileşenler bağlantıyı değil store'u görür.
 
 let connection: HubConnection | null = null;
 const subscriptions = new Map<string, number>(); // araç → kaç bileşen izliyor
-const presenceListeners = new Set<(e: PresenceEvent | null) => void>(); // null: yeniden bağlandı
+
+/** Sorgu önbelleğini tazelemeyi gerektiren hub olayları (Observer: bileşenler dinleyici ekler). */
+export type HubEvent =
+  | { kind: "presence"; event: PresenceEvent }
+  | { kind: "mission"; event: MissionStateChangedMessage }
+  | { kind: "command"; event: CommandAcknowledgedMessage }
+  | { kind: "reconnected" }; // kopukken kaçan olaylar için her şey yeniden çekilir
+
+const listeners = new Set<(e: HubEvent) => void>();
 
 const setStatus = (s: HubStatus) => useLiveStore.getState().setStatus(s);
 
-function notify(e: PresenceEvent | null) {
-  presenceListeners.forEach((l) => l(e));
+function notify(e: HubEvent) {
+  listeners.forEach((l) => l(e));
 }
 
 async function invoke(method: "SubscribeVehicle" | "UnsubscribeVehicle", vehicleId: string) {
@@ -47,13 +60,15 @@ function getConnection(): HubConnection {
   c.on("VehicleTick", (m: VehicleTickMessage) => useLiveStore.getState().applyTick(m.vehicleId, m.point));
   c.on("VehiclePresenceChanged", (e: PresenceEvent) => {
     useLiveStore.getState().applyPresence(e);
-    notify(e);
+    notify({ kind: "presence", event: e });
   });
+  c.on("MissionStateChanged", (e: MissionStateChangedMessage) => notify({ kind: "mission", event: e }));
+  c.on("CommandAcknowledged", (e: CommandAcknowledgedMessage) => notify({ kind: "command", event: e }));
   c.onreconnecting(() => setStatus("reconnecting"));
   c.onreconnected(async () => {
     setStatus("connected");
     await resubscribeAll(); // yeni bağlantı kimliği: gruplar sıfırlandı
-    notify(null); // kopukken kaçan olaylar için listeler yeniden çekilsin
+    notify({ kind: "reconnected" });
   });
   c.onclose(() => {
     setStatus("disconnected");
@@ -77,18 +92,31 @@ async function start() {
   }
 }
 
-/** Bağlantıyı başlatır; varlık değişince araç listelerini yeniler. Bağlantı durumunu döner. */
+/** Olayın geçersiz kıldığı TanStack Query anahtarları (saf fonksiyon; test edilebilir). */
+export function staleKeys(e: HubEvent): string[][] {
+  switch (e.kind) {
+    case "presence":
+      return [["vehicles"], ["vehicle", e.event.vehicleId]];
+    case "mission":
+      return [["missions"], ["mission", e.event.missionId]];
+    case "command":
+      return [["commands", e.event.vehicleId]];
+    case "reconnected":
+      return [["vehicles"], ["vehicle"], ["missions"], ["mission"], ["commands"]];
+  }
+}
+
+/** Bağlantıyı başlatır; hub olayları gelince ilgili sorguları yeniler. Bağlantı durumunu döner. */
 export function useFleetHub(): HubStatus {
   const qc = useQueryClient();
   useEffect(() => {
     void start();
-    const listener = (e: PresenceEvent | null) => {
-      void qc.invalidateQueries({ queryKey: ["vehicles"] });
-      void qc.invalidateQueries({ queryKey: e ? ["vehicle", e.vehicleId] : ["vehicle"] });
+    const listener = (e: HubEvent) => {
+      for (const queryKey of staleKeys(e)) void qc.invalidateQueries({ queryKey });
     };
-    presenceListeners.add(listener);
+    listeners.add(listener);
     return () => {
-      presenceListeners.delete(listener);
+      listeners.delete(listener);
     };
   }, [qc]);
   return useLiveStore((s) => s.status);

@@ -1,0 +1,200 @@
+@startuml cd3-mission-state
+' CD-3: State deseni ayrıntısı (plan 8.1). Kaynak: control-plane/src/Modules/Missions/Domain
+' Çıktı: java -jar plantuml.jar -tsvg -tpng docs/diagrams/*.puml
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+hide empty members
+set separator none
+title CD-3 — Görev: State deseni
+
+package "FleetControl.SharedKernel.Domain" {
+  abstract class AggregateRoot {
+    - _uncommitted : List<IDomainEvent>
+    + Version : int {readOnly}
+    + PersistedVersion : int {readOnly}
+    + UncommittedEvents : IReadOnlyList<IDomainEvent>
+    # {abstract} Apply(e : IDomainEvent) : void
+    # Raise(e : IDomainEvent) : void
+    + LoadFromHistory(history : IEnumerable<IDomainEvent>) : void
+    + MarkCommitted() : void
+  }
+  interface IDomainEvent {
+    + OccurredAt : DateTimeOffset
+  }
+}
+
+package "FleetControl.Modules.Missions.Domain" {
+  class Mission <<aggregate>> {
+    + {static} MaxNameLength : int = 100
+    + {static} MaxWaypoints : int = 50
+    - _waypoints : List<Waypoint>
+    + Id : Guid {readOnly}
+    + Exists : bool
+    + Name : string
+    + VehicleId : string?
+    + CurrentWaypoint : int = -1
+    + State : MissionState
+    + CreatedAt : DateTimeOffset
+    + StartedAt : DateTimeOffset?
+    + FinishedAt : DateTimeOffset?
+    + IgnoredFacts : int
+    + Status : MissionStatus {readOnly}
+    + IsFinished : bool {readOnly}
+    + {static} Create(id : Guid, name : string, waypoints : IReadOnlyList<Waypoint>, at : DateTimeOffset) : Mission
+    + {static} Rehydrate(id : Guid, history : IEnumerable<IDomainEvent>) : Mission
+    + Assign(vehicleId : string, at : DateTimeOffset) : void
+    + RequestStart() : void
+    + RequestPause() : void
+    + RequestResume() : void
+    + RequestAbort(reason : string, at : DateTimeOffset) : AbortOutcome
+    + ApplyFact(fact : IDomainEvent) : bool
+    # Apply(e : IDomainEvent) : void
+    - Transition(e : IDomainEvent) : MissionState?
+  }
+
+  class Waypoint <<record>> {
+    + X : double
+    + Y : double
+    + Depth : double
+    + Speed : double
+    + Validate() : void
+  }
+
+  abstract class MissionState {
+    + {static} Draft : MissionState
+    + {static} Assigned : MissionState
+    + {static} ...
+    + {abstract} Status : MissionStatus {readOnly}
+    + IsFinished : bool = false
+    + ServerMayAbort : bool = false
+    + EnsureCanAssign() : void
+    + EnsureCanStart() : void
+    + EnsureCanPause() : void
+    + EnsureCanResume() : void
+    + EnsureCanAbort() : void
+    + {abstract} Next(e : IDomainEvent) : MissionState?
+    # Denied(operation : string) : InvalidMissionTransitionException
+    # {static} Terminal(e : IDomainEvent, failAllowed : bool) : MissionState?
+  }
+
+  class DraftState {
+    + Status = Draft
+    + ServerMayAbort = true
+    + EnsureCanAssign() : void
+    + Next(e : IDomainEvent) : MissionState?
+  }
+  class AssignedState {
+    + Status = Assigned
+    + ServerMayAbort = true
+    + Next(e : IDomainEvent) : MissionState?
+  }
+  class AcceptedState {
+    + Status = Accepted
+    + EnsureCanStart() : void
+    + Next(e : IDomainEvent) : MissionState?
+  }
+  class RunningState {
+    + Status = Running
+    + EnsureCanPause() : void
+    + Next(e : IDomainEvent) : MissionState?
+  }
+  class PausedState {
+    + Status = Paused
+    + EnsureCanResume() : void
+    + Next(e : IDomainEvent) : MissionState?
+  }
+  abstract class FinishedState {
+    + IsFinished = true
+    + Next(e : IDomainEvent) : MissionState? = null
+  }
+  class CompletedState {
+    + Status = Completed
+  }
+  class AbortedState {
+    + Status = Aborted
+  }
+  class FailedState {
+    + Status = Failed
+  }
+
+  enum MissionStatus {
+    Draft
+    Assigned
+    Accepted
+    Running
+    Paused
+    Completed
+    Aborted
+    Failed
+  }
+  enum AbortOutcome {
+    AbortedOnServer
+    VehicleMustAbort
+  }
+  class InvalidMissionTransitionException {
+    + From : MissionStatus
+    + Operation : string
+  }
+}
+
+AggregateRoot <|-- Mission
+AggregateRoot ..> IDomainEvent : <<use>>
+Mission "1" *-- "1..50" Waypoint : rota >
+Mission "0..*" --> "1" MissionState : State >
+MissionState <|-- DraftState
+MissionState <|-- AssignedState
+MissionState <|-- AcceptedState
+MissionState <|-- RunningState
+MissionState <|-- PausedState
+MissionState <|-- FinishedState
+FinishedState <|-- CompletedState
+FinishedState <|-- AbortedState
+FinishedState <|-- FailedState
+MissionState ..> InvalidMissionTransitionException : <<create>>
+MissionState ..> MissionStatus
+Mission ..> AbortOutcome
+
+note right of MissionState
+  <b>State deseni</b> (Context = Mission)
+  Varsayılan: her işlem "izin yok" → 409.
+  Her durum yalnız izin verdiği işlemi
+  geçersiz kılar. Durum nesneleri değişmez
+  ve paylaşılır (8 tekil örnek): bu yüzden
+  Mission → MissionState çokluğu 0..* — 1.
+end note
+
+note bottom of FinishedState
+  Bitmiş durumda hiçbir olay durumu
+  değiştirmez; EnsureCanAbort da reddeder.
+end note
+
+note top of Mission
+  İki tür değişiklik:
+  • Operatör isteği: Assign / Request… → State.EnsureCan…
+  • Araç olgusu: ApplyFact → State.Next(e);
+    null ise olay kayda girer, durum değişmez
+    (IgnoredFacts++). Rehydrate aynı kuralla
+    akıştan yeniden kurar → deterministik.
+end note
+
+legend bottom
+  | Durum | assign | start | pause | resume | abort |
+  | Draft | ✓ | | | | ✓ (sunucuda) |
+  | Assigned | | | | | ✓ (sunucuda) |
+  | Accepted | | ✓ | | | ✓ (araca komut) |
+  | Running | | | ✓ | | ✓ (araca komut) |
+  | Paused | | | | ✓ | ✓ (araca komut) |
+  | Completed / Aborted / Failed | | | | | |
+endlegend
+@enduml

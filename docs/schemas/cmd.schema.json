@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/cmd``: operatör isteğinin ağ üzerinde taşınan hali (Command deseni).",
+  "properties": {
+    "args": {
+      "additionalProperties": true,
+      "title": "Args",
+      "type": "object"
+    },
+    "cmdId": {
+      "title": "Cmdid",
+      "type": "string"
+    },
+    "expiresAt": {
+      "title": "Expiresat",
+      "type": "integer"
+    },
+    "issuedAt": {
+      "title": "Issuedat",
+      "type": "integer"
+    },
+    "issuedBy": {
+      "title": "Issuedby",
+      "type": "string"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "cmdId",
+    "type",
+    "issuedAt",
+    "expiresAt",
+    "issuedBy"
+  ],
+  "title": "CommandEnvelope",
+  "type": "object"
+}

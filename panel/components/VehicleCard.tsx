@@ -1,12 +1,15 @@
 import Link from "next/link";
-import type { TelemetryPoint, Vehicle } from "@/lib/types";
+import { STATE_LABELS } from "@/lib/missions";
+import type { Mission, TelemetryPoint, Vehicle } from "@/lib/types";
 import StatusBadge from "./StatusBadge";
 
 function fmt(v: number | null | undefined, digits = 1, unit = "") {
   return v === null || v === undefined ? "—" : `${v.toFixed(digits)}${unit}`;
 }
 
-export default function VehicleCard({ vehicle, latest }: { vehicle: Vehicle; latest?: TelemetryPoint }) {
+type Props = { vehicle: Vehicle; latest?: TelemetryPoint; mission?: Mission };
+
+export default function VehicleCard({ vehicle, latest, mission }: Props) {
   return (
     <Link
       href={`/vehicles/${vehicle.vehicleId}`}
@@ -37,7 +40,10 @@ export default function VehicleCard({ vehicle, latest }: { vehicle: Vehicle; lat
           <dd className="font-medium">{latest?.seq ?? vehicle.lastSeq}</dd>
         </div>
       </dl>
-      <p className="mt-3 text-xs text-slate-400">
+      <p className="mt-3 truncate text-xs text-slate-600">
+        Görev: {mission ? `${mission.name} · ${STATE_LABELS[mission.state]}` : "—"}
+      </p>
+      <p className="mt-1 text-xs text-slate-400">
         Son görülme: {vehicle.lastSeenAt ? new Date(vehicle.lastSeenAt).toLocaleTimeString("tr-TR") : "—"}
       </p>
     </Link>

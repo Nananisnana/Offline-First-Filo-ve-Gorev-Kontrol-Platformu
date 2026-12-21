@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/events``.",
+  "properties": {
+    "events": {
+      "items": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "eventId": {
+            "title": "Eventid",
+            "type": "string"
+          },
+          "occurredAt": {
+            "description": "Olayın araçta oluştuğu an, epoch milisaniye",
+            "title": "Occurredat",
+            "type": "integer"
+          },
+          "seq": {
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "occurredAt",
+          "seq"
+        ],
+        "title": "EventRecord",
+        "type": "object"
+      },
+      "minItems": 1,
+      "title": "Events",
+      "type": "array"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    },
+    "vehicleId": {
+      "title": "Vehicleid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "vehicleId",
+    "events"
+  ],
+  "title": "EventsMessage",
+  "type": "object"
+}

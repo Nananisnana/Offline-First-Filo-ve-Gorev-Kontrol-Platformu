@@ -1,0 +1,50 @@
+@startuml cd3-mission-state-machine
+' CD-3 eki: aynı bilginin UML durum diyagramı (plan 8.1).
+' Olay adları = missions.events.event_type. [s] sunucu olayı, [a] araç olgusu.
+!pragma layout smetana
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+  ArrowColor #334155
+}
+title CD-3 — Görev durum diyagramı
+
+[*] --> Draft : MissionCreated [s]
+Draft --> Assigned : MissionAssigned [s]\n/ mission.assign komutu
+Assigned --> Accepted : MissionAccepted [a]
+Accepted --> Running : MissionStarted [a]\n(operatör: start → mission.start)
+Running --> Running : WaypointReached(i) [a]\n[0 ≤ i < waypoint sayısı]
+Running --> Paused : MissionPaused [a]\n(operatör: pause)
+Paused --> Running : MissionResumed [a]\n(operatör: resume)
+Running --> Completed : MissionCompleted [a]
+
+Draft --> Aborted : MissionAborted [s]\n(operatör: abort, sunucuda)
+Assigned --> Aborted : MissionAborted [s]\n(sunucuda; araca da mission.abort)
+Accepted --> Aborted : MissionAborted [a]
+Running --> Aborted : MissionAborted [a]\n(operatör: abort → mission.abort,\nya da güvenli eylem)
+Paused --> Aborted : MissionAborted [a]
+
+Assigned --> Failed : MissionFailed [a]
+Accepted --> Failed : MissionFailed [a]
+Running --> Failed : MissionFailed [a]\n(ör. battery_depleted)
+Paused --> Failed : MissionFailed [a]
+
+Completed --> [*]
+Aborted --> [*]
+Failed --> [*]
+
+note right of Completed
+  Bitmiş durumlar: gelen her olay
+  kayda girer ama durumu değiştirmez
+  (applied = false).
+end note
+
+note left of Draft
+  Tabloda olmayan geçiş isteği → 409
+  (InvalidMissionTransitionException).
+  Tabloda olmayan araç olgusu → saklanır,
+  durum değişmez.
+end note
+@enduml

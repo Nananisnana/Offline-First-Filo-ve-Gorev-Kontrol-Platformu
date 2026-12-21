@@ -6,7 +6,10 @@ import { useSyncExternalStore } from "react";
 import { clearSession, getSession } from "@/lib/session";
 import LiveIndicator from "./LiveIndicator";
 
-const links = [{ href: "/fleet", label: "Filo" }];
+const links = [
+  { href: "/fleet", label: "Filo" },
+  { href: "/missions", label: "Görevler" },
+];
 
 const subscribe = (cb: () => void) => {
   window.addEventListener("storage", cb);
@@ -16,7 +19,11 @@ const subscribe = (cb: () => void) => {
 export default function NavBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const email = useSyncExternalStore(subscribe, () => getSession()?.email ?? null, () => null);
+  const email = useSyncExternalStore(
+    subscribe,
+    () => getSession()?.email ?? null,
+    () => null,
+  );
 
   if (pathname === "/login") return null;
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from abc import ABC, abstractmethod
 
-from fleet_agent.models import AgentEvent, MissionSpec, SafeAction, TelemetrySample
+from fleet_agent.models import AgentEvent, MissionSpec, MissionSummary, SafeAction, TelemetrySample
 
 
 class TelemetrySource(ABC):
@@ -29,10 +29,24 @@ class TelemetrySource(ABC):
         """Bir örnek döndürür; ardışık çağrılarda ``ts`` tekdüze artar."""
 
 
+class MissionError(Exception):
+    """Görev isteği aracın şu anki durumunda yapılamaz (ör. görev yokken başlat). Komut ``failed`` olur."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
 class MissionExecutor(ABC):
-    """Görev yürütebilen araç. Görev ilerledikçe ``events`` kuyruğuna olay koyar."""
+    """Görev yürütebilen araç. Görev ilerledikçe ``events`` kuyruğuna olay koyar
+    (``MissionAccepted``, ``MissionStarted``, ``WaypointReached`` …; ``data`` en az ``missionId`` taşır).
+    Yapılamayan istekte ``MissionError`` fırlatır."""
 
     events: asyncio.Queue[AgentEvent]
+
+    @abstractmethod
+    def mission_summary(self) -> MissionSummary | None:
+        """Yüklü görevin özeti (``state`` mesajına girer); görev yoksa ``None``."""
 
     @abstractmethod
     async def load_mission(self, mission: MissionSpec) -> None: ...

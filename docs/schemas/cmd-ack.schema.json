@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``fleet/{vehicleId}/cmd-ack``.",
+  "properties": {
+    "at": {
+      "title": "At",
+      "type": "integer"
+    },
+    "cmdId": {
+      "title": "Cmdid",
+      "type": "string"
+    },
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Detail"
+    },
+    "status": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "executed",
+        "failed",
+        "expired",
+        "duplicate"
+      ],
+      "title": "AckStatus",
+      "type": "string"
+    },
+    "v": {
+      "const": 1,
+      "default": 1,
+      "enum": [
+        1
+      ],
+      "title": "V",
+      "type": "integer"
+    },
+    "vehicleId": {
+      "title": "Vehicleid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "cmdId",
+    "vehicleId",
+    "status",
+    "at"
+  ],
+  "title": "CommandAck",
+  "type": "object"
+}

@@ -1,4 +1,5 @@
 using FleetControl.Contracts.Fleet;
+using FleetControl.Contracts.Missions;
 using FleetControl.Host.Live;
 using FleetControl.Tests.Fakes;
 
@@ -17,6 +18,23 @@ public class LiveEventForwarderTests
 
         live.Pushed.ShouldHaveSingleItem();
         live.Pushed[0].ShouldBe(("fleet", LiveMessages.VehiclePresenceChanged, (object)e));
+    }
+
+    [Fact]
+    public async Task Gorev_durumu_filoya_komut_onayi_arac_grubuna_itilir()
+    {
+        var live = new RecordingLivePush();
+        var sut = new LiveEventForwarder(live);
+        var mission = new MissionStateChanged(Guid.NewGuid(), "veh-02", "running", 1, 5);
+        var ack = new CommandAcknowledged(Guid.NewGuid(), "veh-02", "vehicle.stop", "executed", null, DateTimeOffset.UnixEpoch);
+
+        await sut.HandleAsync(mission, CancellationToken.None);
+        await sut.HandleAsync(ack, CancellationToken.None);
+
+        live.Pushed.ShouldBe([
+            ("fleet", LiveMessages.MissionStateChanged, (object)mission),
+            ("vehicle:veh-02", LiveMessages.CommandAcknowledged, (object)ack),
+        ]);
     }
 
     [Theory]

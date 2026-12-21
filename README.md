@@ -4,7 +4,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 
 **Ana iddia:** Araç ile istasyon arasındaki bağlantı kesildiğinde araç çalışmaya ve veri biriktirmeye devam eder; bağlantı gelince veri kayıpsız ve kopyasız aktarılır.
 
-> Durum: **Faz 2 (outbox + canlı akış + partition)** tamamlandı: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır; panel SignalR ile canlıdır. 5 dakikalık kesinti ölçümü [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
+> Durum: **Faz 3 (görevler)** tamamlandı: panelden çizilen görev araca atanır, araç havuz planında rotayı izler, görev olay kaydından (event sourcing) tekrar oynatılır; komutlar geçerlilik süresi ve tekrar denetimiyle teslim edilir, çevrimdışıyken süresi dolan komut yürütülmez. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
 
 ## Depo düzeni
 
@@ -33,7 +33,8 @@ docker compose up -d --build
 | Adres | Ne |
 |---|---|
 | http://localhost:3000 | Panel (giriş: `operator@fleet.local`, Faz 4'e kadar parola denetlenmez) |
-| http://localhost:3000/vehicles/veh-01 | Araç sayfası: canlı grafikler, çevrimdışı aralık gri bant |
+| http://localhost:3000/vehicles/veh-01 | Araç sayfası: canlı grafikler, çevrimdışı aralık gri bant, komut paneli (dur, yüzeye çık, ping) ve komut geçmişi |
+| http://localhost:3000/missions | Görevler: liste, yeni görev (plana tıklayarak waypoint), ayrıntı (canlı konum, olay kaydı, başlat/duraklat/sürdür/iptal), bitmiş görevde tekrar oynatma |
 | http://localhost:8080/swagger | REST API |
 | http://localhost:8080/health/ready | Veritabanı + broker sağlık denetimi |
 
@@ -71,7 +72,27 @@ Otomatik ölçüm (kes → bekle → bağla → boşalmayı bekle → denetle �
 tools/.venv/bin/python tools/partition_test.py 300
 ```
 
-`veh-01` varsayılan olarak 5 Hz örnekler (NFR-1 senaryosu); diğer araçlar 1 Hz.
+`veh-01` varsayılan olarak 5 Hz örnekler (NFR-1 senaryosu); diğer araçlar 1 Hz. Faz 3'ten beri test, araç çevrimdışıyken iki komut da gönderir: 5 sn geçerli olan `expired` olmalı ve yürütülmemeli (`expired_commands_executed = 0`), uzun ömürlü olan bağlanınca yürütülmeli.
+
+## Görev demosu
+
+Panelden: **Görevler → Yeni görev** → plana dört kez tıkla → araç seç → **Oluştur ve ata** → araç kabul edince **Başlat**. Araç rotayı izler; bitince aynı sayfada kaydırıcıyla tekrar oynatılır.
+
+Aynı akışın otomatik hali (3 araç çevrimiçi → 4 waypoint'lik görev oluştur, ata, başlat → ≤ 90 sn'de Completed → replay kare sayısı > 0; giriş ve alarm adımları Faz 4'te):
+
+```bash
+python3 tools/smoke.py
+```
+
+## Mesaj şemaları
+
+MQTT mesajlarının tek kaynağı ajandaki pydantic modelleridir; JSON Schema dosyaları [`docs/schemas/`](docs/schemas/) altında. Model değişince:
+
+```bash
+cd agent && .venv/bin/python -m fleet_agent.schemas.export
+```
+
+Ajandaki test dosyaların güncel olduğunu, .NET'teki `MessageSchemaTests` sunucunun mesajlarının bu şemalara uyduğunu denetler.
 
 ## Testler
 
