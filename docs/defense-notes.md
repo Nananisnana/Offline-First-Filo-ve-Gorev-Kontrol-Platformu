@@ -45,3 +45,41 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 
 - *Modüller birbirine referans veremiyorsa Missions araca nasıl komut gönderecek?* Contracts'taki `ICommandDispatcher` (Facade) üzerinden; gerçeklemesi Fleet'te, kaydı DI'da. Missions yalnız arayüzü görür.
 - *Mimari testler boş modüllerde neyi test ediyor?* Bugün kuralların "kurulu" olduğunu; kod geldikçe her yeni tip otomatik denetlenir. Kuralların çalıştığı bilinçli ihlalle gösterildi (architecture.md).
+
+## Faz 1 — Yürüyen iskelet (21 Aralık 2026)
+
+**Ne yaptık**
+
+- Ajan: `SimAdapter` (fizik modeli: dönüş hızı, seyir hızı, derinlik, batarya `k_idle + k_thrust·hız²`, yükle ısınma, tohumlanabilir gürültü), senaryo dosyaları (`pool_basic`, `low_battery` + `battery_fast_drain` hatası), `AdapterRegistry` (Factory), `Sampler`, `Uplink` (MQTT 5, kalıcı oturum, LWT, üstel bekleme 1→60 sn), geçici `DirectPublisher`.
+- Kontrol düzlemi: `MqttIngestService` (kendi yeniden bağlanma döngüsü 1→30 sn), `MqttPublisher` (Adapter), MQTT sağlık denetimi.
+- Telemetry modülü: sınırlı kanal (50.000) → 250 ms / 1.000 satırlık toplu `INSERT ... unnest ... ON CONFLICT DO NOTHING` → `TelemetryStored` olayı; pencere sorgusu (ham ya da `date_bin` ile kovalı) ve son örnek.
+- Fleet modülü: `Vehicle` alan sınıfı, ilk `state` mesajında otomatik kayıt, LWT ile çevrimdışı, `VehicleRegistered` / `VehiclePresenceChanged` olayları; `TelemetryStored`'u dinleyerek son görülme zamanı (Observer).
+- Controller'lar: `VehiclesController`, `TelemetryController`.
+- Panel: sahte `/login`, `/fleet` (araç kartları + havuz planı SVG), 1-2 sn'lik yoklama.
+- Compose: kontrol düzlemi, panel, 3 simüle araç.
+- Testler: ajan 31, .NET 66 (birim + mimari + entegrasyon). Entegrasyon testi: 100 örnek → 100 satır; aynı mesajlar tekrar → hâlâ 100.
+
+**Bitti ölçütü:** `docker compose up` → 3 araç panelde batarya ve derinlikle görünüyor; `SELECT count(*)` artıyor.
+
+**Gözlemler (rapora girecek)**
+
+- *Faz 1'in bilinçli zaafı:* ajan MQTT'ye bağlanmadan önceki ilk örnek (seq 1) kayboldu: veritabanında `max(seq) - count(*) = 1`. `DirectPublisher` bağlantı yoksa örneği atar. Faz 2'deki SQLite outbox tam olarak bu boşluğu kapatır.
+- *Kontrol düzlemi yeniden başlatıldı* (yaklaşık 12 sn kapalı): telemetride yeni boşluk oluşmadı. Kontrol düzlemi broker'a `clean_start=false` + oturum süresiyle bağlandığı için kapalıyken gelen QoS 1 mesajlar broker'da bekledi.
+
+**Neden böyle**
+
+- *Araç kimliği neden konudan alınıyor?* Broker ACL'i bir aracın yalnız kendi konusuna yazabileceğini garanti eder; yükteki `vehicleId` bu garantiyi taşımaz. Uyuşmazlık reddedilir.
+- *Telemetri neden olay yoluna girmiyor?* Olay yolu sıralı çalışır; saniyede yüzlerce örnek işleyicileri kilitlerdi. Olay yoluna yalnız tur başına özet (`TelemetryStored`) girer.
+- *Kanal neden sınırlı ve "dolunca bekle"?* Veritabanı yavaşlarsa bellek sınırsız büyümesin. Dolunca MQTT işleyicisi bekler → PUBACK gecikir → mesajlar broker kuyruğunda birikir (geri basınç). Yazıcı veritabanı hatasında turu düşürmez, yeniden dener.
+- *Neden `unnest` ile tek INSERT?* 1.000 satır tek gidiş-dönüşte; `ON CONFLICT DO NOTHING` tekrarları atlar ve dönen satır sayısı "kaç yeni satır" bilgisini verir.
+- *LWT neden çevrimdışı mesajında meta veriyi ezmiyor?* LWT yalnız `online=false` taşır; adaptör ve yetenekler boş gelir. `Vehicle.ApplyState` çevrimdışı mesajında yalnız durumu değiştirir.
+- *Fizik neden okuma anında ilerliyor?* `SimAdapter.read_sample()` modeli son okumadan bu yana geçen süre kadar (0,1 sn'lik alt adımlarla) ilerletir. Saat dışarıdan verilebildiği için testler deterministik.
+- *Sözleşme testleri neden registry'den parametreli?* `tests/adapters/test_contract.py` registry'deki bütün adaptörlere otomatik uygulanır. Faz 5'te `ReplayAdapter` registry'ye eklendiği anda aynı testler, hiç değişmeden onun için de koşacak (LSP + NFR-2 kanıtı).
+
+**Ortam notu (bulut oturumu):** Konteyner derlemeleri oturum proxy'sinin CA'sını tanımadığı için imajlar, Dockerfile'lara dokunmadan CA'yı geçici olarak enjekte eden bir betikle derlendi. Docker Hub anonim istek sınırına takıldığında temel imajlar Google'ın Docker Hub aynasından (`mirror.gcr.io`) çekildi. Laptopta ve CI'da normal `docker compose up -d --build` yeterlidir.
+
+**Sorulabilecekler**
+
+- *Aynı örnek iki kez gelirse?* `(vehicle_id, seq)` birincil anahtarı; ikinci ekleme sessizce atlanır. Testle gösterildi.
+- *Araç başka bir aracın verisini yazabilir mi?* Hayır: broker ACL'i (135 Not authorized) + sunucu konudaki kimliği kullanır.
+- *Sunucu araca nasıl ulaşıyor?* Ulaşmıyor: araç broker'a bağlanır, sunucu da broker'a bağlanır (ADR-06).

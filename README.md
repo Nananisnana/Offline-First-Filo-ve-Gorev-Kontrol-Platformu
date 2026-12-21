@@ -4,7 +4,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 
 **Ana iddia:** Araç ile istasyon arasındaki bağlantı kesildiğinde araç çalışmaya ve veri biriktirmeye devam eder; bağlantı gelince veri kayıpsız ve kopyasız aktarılır.
 
-> Durum: **Faz 0 (hazırlık)** tamamlandı. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
+> Durum: **Faz 1 (yürüyen iskelet)** tamamlandı: üç simüle araç panelde canlı görünür. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
 
 ## Depo düzeni
 
@@ -24,11 +24,23 @@ Gereken: Docker (Desktop). Geliştirme için ayrıca .NET 10 SDK, Python 3.12, N
 
 ```bash
 cp .env.example .env
-docker compose up -d
-docker compose ps
 ```
 
-Faz 0'da compose yalnız broker (1883) ve veritabanını (5432) kaldırır; ikisi de sağlıklı (`healthy`) görünmelidir.
+```bash
+docker compose up -d --build
+```
+
+| Adres | Ne |
+|---|---|
+| http://localhost:3000 | Panel (giriş: `operator@fleet.local`, Faz 1'de parola denetlenmez) |
+| http://localhost:8080/swagger | REST API |
+| http://localhost:8080/health/ready | Veritabanı + broker sağlık denetimi |
+
+Telemetrinin yazıldığını görmek için:
+
+```bash
+docker exec postgres psql -U fleet -d fleet -c "SELECT vehicle_id, count(*), max(seq) FROM telemetry.samples GROUP BY 1"
+```
 
 ## Testler
 

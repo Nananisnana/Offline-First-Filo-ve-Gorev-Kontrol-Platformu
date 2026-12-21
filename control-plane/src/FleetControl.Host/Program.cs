@@ -3,8 +3,12 @@ using System.Text.Json;
 using FleetControl.Host.Composition;
 using FleetControl.Host.Diagnostics;
 using FleetControl.Host.Health;
+using FleetControl.Host.Live;
+using FleetControl.Host.Mqtt;
+using FleetControl.SharedKernel.Data;
 using FleetControl.SharedKernel.Events;
 using FleetControl.SharedKernel.Hosting;
+using FleetControl.SharedKernel.Live;
 using FleetControl.SharedKernel.Time;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
@@ -23,6 +27,17 @@ var instance = InstanceOptions.From(builder.Configuration);
 builder.Services.AddSingleton(instance);
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
+builder.Services.AddSingleton<ILivePush, NullLivePush>();
+builder.Services.AddFleetDatabase(builder.Configuration);
+var health = builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+builder.Services.AddFleetMqtt(builder.Configuration, instance, health);
+
+// Panel tarayıcıdan farklı bir kökenden (localhost:3000) çağırır
+var corsOrigins = (builder.Configuration["Cors:Origins"] ?? "http://localhost:3000,http://localhost:3001")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 // --- Modüller: her biri kendi servislerini kaydeder; controller'ları MVC'ye "application part" olarak eklenir ---
 var mvc = builder.Services
@@ -37,8 +52,6 @@ foreach (var module in ModuleCatalog.All)
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddHealthChecks()
-    .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
 
 var app = builder.Build();
 
@@ -49,6 +62,7 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors();
 app.UseSwagger();
 app.UseSwaggerUI();
 

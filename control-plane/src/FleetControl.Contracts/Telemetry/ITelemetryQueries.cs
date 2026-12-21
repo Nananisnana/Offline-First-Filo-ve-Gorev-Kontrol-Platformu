@@ -8,6 +8,9 @@ public interface ITelemetryQueries
     /// <param name="bucket">Boşsa ham örnekler; doluysa bu genişlikte kovalara ortalanır.</param>
     Task<IReadOnlyList<TelemetryPoint>> WindowAsync(
         string vehicleId, DateTimeOffset from, DateTimeOffset to, TimeSpan? bucket, CancellationToken ct);
+
+    /// <summary>Aracın en son örneği (panel ilk açılışta; sonra canlı itme).</summary>
+    Task<TelemetryPoint?> LatestAsync(string vehicleId, CancellationToken ct);
 }
 
 public sealed record TelemetryPoint(

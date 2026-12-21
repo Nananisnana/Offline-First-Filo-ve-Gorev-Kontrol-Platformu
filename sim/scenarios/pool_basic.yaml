@@ -1,0 +1,13 @@
+# Temel havuz senaryosu: üç araç havuzun batı kenarında, bataryalar dolu.
+name: pool_basic
+seed: 42
+initial: {x: 5, y: 12.5, depth: 0, heading: 90, battery_pct: 100, temp_c: 30}
+vehicles:
+  veh-01: {x: 5, y: 5, depth: 0, heading: 90, battery_pct: 100, temp_c: 30}
+  veh-02: {x: 5, y: 12.5, depth: 0, heading: 90, battery_pct: 96, temp_c: 31}
+  veh-03: {x: 5, y: 20, depth: 0, heading: 90, battery_pct: 92, temp_c: 29}
+params:
+  cruise_speed: 1.0
+  k_idle: 0.01
+  k_thrust: 0.05
+faults: []

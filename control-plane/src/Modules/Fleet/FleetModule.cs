@@ -1,7 +1,15 @@
+using FleetControl.Contracts.Fleet;
+using FleetControl.Contracts.Telemetry;
+using FleetControl.Modules.Fleet.Application;
+using FleetControl.Modules.Fleet.Infrastructure;
 using FleetControl.SharedKernel.Data;
+using FleetControl.SharedKernel.Events;
+using FleetControl.SharedKernel.Messaging;
 using FleetControl.SharedKernel.Modules;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace FleetControl.Modules.Fleet;
 
@@ -14,6 +22,15 @@ public sealed class FleetModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddDbContext<FleetDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddScoped<IVehicleRepository, EfVehicleRepository>();
+        services.AddScoped<VehicleStateService>();
+        services.AddScoped<FleetQueries>();
+        services.AddScoped<IFleetQueries>(sp => sp.GetRequiredService<FleetQueries>());
+        services.AddScoped<IVehicleDirectory>(sp => sp.GetRequiredService<FleetQueries>());
+
+        services.AddSingleton<IMqttInboundHandler, StateMqttHandler>();
+        services.AddScoped<IEventHandler<TelemetryStored>, TelemetryStoredHandler>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

@@ -1,0 +1,12 @@
+# Repo kökü bağlamı yalnız ajan imajı için kullanılır
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/bin
+**/obj
+.git
+.env
+control-plane
+panel
+docs

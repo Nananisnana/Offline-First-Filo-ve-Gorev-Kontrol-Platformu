@@ -1,0 +1,10 @@
+# Düşük batarya senaryosu: batarya %25'ten başlar ve 10 sn sonra 10 kat hızlı boşalır.
+# Bağlantı kesikken "battery_pct < 20" kuralının araçta tetiklendiğini göstermek için.
+name: low_battery
+seed: 7
+initial: {x: 8, y: 8, depth: 0.5, heading: 45, battery_pct: 25, temp_c: 32}
+params:
+  k_idle: 0.01
+  k_thrust: 0.05
+faults:
+  - {type: battery_fast_drain, after_s: 10, factor: 10}

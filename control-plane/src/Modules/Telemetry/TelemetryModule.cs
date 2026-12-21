@@ -1,7 +1,13 @@
+using FleetControl.Contracts.Telemetry;
+using FleetControl.Modules.Telemetry.Application;
+using FleetControl.Modules.Telemetry.Infrastructure;
 using FleetControl.SharedKernel.Data;
+using FleetControl.SharedKernel.Messaging;
 using FleetControl.SharedKernel.Modules;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace FleetControl.Modules.Telemetry;
 
@@ -14,6 +20,15 @@ public sealed class TelemetryModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddDbContext<TelemetryDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddScoped<ITelemetryQueries, TelemetryQueries>();
+
+        services.AddSingleton<ChannelTelemetryBuffer>();
+        services.AddSingleton<ITelemetryBuffer>(sp => sp.GetRequiredService<ChannelTelemetryBuffer>());
+        services.AddSingleton<ITelemetryStore, NpgsqlTelemetryStore>();
+        services.AddSingleton<StoreTelemetryBatch>();
+        services.AddHostedService<TelemetryWriterService>();
+        services.AddSingleton<IMqttInboundHandler, TelemetryMqttHandler>();
     }
 
     public Task InitializeAsync(IServiceProvider services, CancellationToken ct) =>

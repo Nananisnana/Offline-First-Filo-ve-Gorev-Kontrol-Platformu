@@ -10,4 +10,8 @@
     <EmbeddedResource Include="Migrations/*.sql" />
     <InternalsVisibleTo Include="FleetControl.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Tablolar SQL migration dosyalarında; sorgular EF Core ile (her modülün internal DbContext'i) -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
 </Project>

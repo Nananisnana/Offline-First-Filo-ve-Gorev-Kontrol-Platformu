@@ -34,37 +34,13 @@ forbidden_modules =
     fleet_agent.outbox
     fleet_agent.runtime
 
-[importlinter:contract:p3-models]
-name = P3a models hiçbir iç modülü import etmez
+[importlinter:contract:p3]
+name = P3 ports ve models hiçbir iç modülü import etmez (ports yalnız models'teki veri tiplerini kullanır)
 type = forbidden
 source_modules =
     fleet_agent.models
-forbidden_modules =
-    fleet_agent.ports
-    fleet_agent.config
-    fleet_agent.runtime
-    fleet_agent.sampler
-    fleet_agent.uplink
-    fleet_agent.outbox
-    fleet_agent.config_sync
-    fleet_agent.rules
-    fleet_agent.commands
-    fleet_agent.adapters
-    fleet_agent.main
-
-[importlinter:contract:p3-ports]
-name = P3b ports yalnız models'teki veri tiplerine bağımlıdır
-type = forbidden
-source_modules =
     fleet_agent.ports
 forbidden_modules =
-    fleet_agent.config
-    fleet_agent.runtime
-    fleet_agent.sampler
-    fleet_agent.uplink
-    fleet_agent.outbox
-    fleet_agent.config_sync
-    fleet_agent.rules
-    fleet_agent.commands
-    fleet_agent.adapters
-    fleet_agent.main
+    fleet_agent.*
+ignored_imports =
+    fleet_agent.ports -> fleet_agent.models

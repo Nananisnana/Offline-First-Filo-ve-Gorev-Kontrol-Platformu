@@ -21,10 +21,12 @@ def version() -> None:
 def run() -> None:
     """Ajanı ortam değişkenlerindeki ayarlarla çalıştırır."""
     from fleet_agent.config import AgentSettings
-    from fleet_agent.runtime import AgentRuntime
+    from fleet_agent.logging import configure_logging
+    from fleet_agent.runtime import AgentRuntime, run_until_signalled
 
     settings = AgentSettings()  # değerler ortam değişkenlerinden gelir
-    asyncio.run(AgentRuntime(settings).run())
+    configure_logging(settings.vehicle_id)
+    asyncio.run(run_until_signalled(AgentRuntime(settings)))
 
 
 if __name__ == "__main__":
