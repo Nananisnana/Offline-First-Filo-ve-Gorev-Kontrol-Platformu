@@ -6,7 +6,7 @@ import RequireSession from "@/components/RequireSession";
 import StatusBadge from "@/components/StatusBadge";
 import { actionText, conditionText, configStatus, METRIC_LABELS, SEVERITY_LABELS, SEVERITY_STYLES } from "@/lib/alarms";
 import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import { canChange, useSession } from "@/lib/session";
+import { useCanChange } from "@/lib/system";
 import {
   METRICS,
   OPERATORS,
@@ -291,7 +291,7 @@ function AppliedVersions({ configVersion }: { configVersion: number }) {
 
 function RulesView() {
   const qc = useQueryClient();
-  const allowed = canChange(useSession()?.role);
+  const allowed = useCanChange();
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const rules = useQuery({ queryKey: ["rules"], queryFn: () => apiGet<RulesResponse>("/api/rules") });
   const remove = useMutation({

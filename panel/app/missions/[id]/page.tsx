@@ -12,7 +12,7 @@ import RequireSession from "@/components/RequireSession";
 import { apiGet, apiPost } from "@/lib/api";
 import { useVehicleSubscription } from "@/lib/fleetHub";
 import { useLiveStore } from "@/lib/liveStore";
-import { canChange, useSession } from "@/lib/session";
+import { useCanChange } from "@/lib/system";
 import { canDo, isFinished, mergeSamples, type MissionOperation, progress, reachedCount } from "@/lib/missions";
 import type { Mission, MissionDetail, MissionReplay, TelemetryPoint, Vehicle } from "@/lib/types";
 
@@ -21,7 +21,7 @@ const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(
 /** State desenindeki işlemler. Düğme yalnız izin verilen durumda etkin; karar yine sunucunun (409). */
 function MissionActions({ mission }: { mission: Mission }) {
   const qc = useQueryClient();
-  const role = useSession()?.role;
+  const allowed = useCanChange();
   const [vehicleId, setVehicleId] = useState("");
   const [reason, setReason] = useState("");
   const vehicles = useQuery({
@@ -53,7 +53,7 @@ function MissionActions({ mission }: { mission: Mission }) {
     </button>
   );
 
-  if (isFinished(mission.state) || !canChange(role)) return null; // izleyici değişiklik yapamaz (sunucu da 403)
+  if (isFinished(mission.state) || !allowed) return null; // izleyici ve bulut değişiklik yapamaz (sunucu da 403/409)
 
   return (
     <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">

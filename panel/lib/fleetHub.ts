@@ -11,6 +11,7 @@ import type {
   CommandAcknowledgedMessage,
   MissionStateChangedMessage,
   PresenceEvent,
+  SyncBatchAppliedMessage,
   VehicleTickMessage,
 } from "./types";
 
@@ -25,6 +26,7 @@ export type HubEvent =
   | { kind: "mission"; event: MissionStateChangedMessage }
   | { kind: "command"; event: CommandAcknowledgedMessage }
   | { kind: "alarm"; event: AlarmLiveMessage }
+  | { kind: "sync"; event: SyncBatchAppliedMessage } // yalnız bulutta: sahadan yeni veri geldi
   | { kind: "reconnected" }; // kopukken kaçan olaylar için her şey yeniden çekilir
 
 const listeners = new Set<(e: HubEvent) => void>();
@@ -69,6 +71,7 @@ function getConnection(): HubConnection {
   for (const name of ["AlarmRaised", "AlarmCleared", "AlarmAcknowledged"]) {
     c.on(name, (e: AlarmLiveMessage) => notify({ kind: "alarm", event: e }));
   }
+  c.on("SyncBatchApplied", (e: SyncBatchAppliedMessage) => notify({ kind: "sync", event: e }));
   c.onreconnecting(() => setStatus("reconnecting"));
   c.onreconnected(async () => {
     setStatus("connected");
@@ -120,8 +123,28 @@ export function staleKeys(e: HubEvent): string[][] {
       return [["commands", e.event.vehicleId]];
     case "alarm":
       return [["alarms"]];
+    case "sync":
+      return [["sync"], ...syncStaleKeys(e.event.stream)];
     case "reconnected":
       return [["vehicles"], ["vehicle"], ["missions"], ["mission"], ["commands"], ["alarms"]];
+  }
+}
+
+/** Bulutta MQTT yok: canlı sinyal yalnız senkron toplusudur. Akışa göre hangi sorguların yenileneceği. */
+function syncStaleKeys(stream: string): string[][] {
+  switch (stream) {
+    case "vehicles":
+      return [["vehicles"], ["vehicle"]];
+    case "telemetry":
+      return [["window"], ["latest"], ["mission-track"]];
+    case "mission-events":
+      return [["missions"], ["mission"], ["mission-replay"]];
+    case "alarm-events":
+      return [["alarms"]];
+    case "rules":
+      return [["rules"]];
+    default:
+      return [];
   }
 }
 

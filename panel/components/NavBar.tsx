@@ -7,7 +7,9 @@ import { apiGet } from "@/lib/api";
 import { stopFleetHub } from "@/lib/fleetHub";
 import { clearSession, ROLE_LABELS, type Role, useSession } from "@/lib/session";
 import type { Alarm } from "@/lib/types";
+import { useIsCloud } from "@/lib/system";
 import LiveIndicator from "./LiveIndicator";
+import SyncBadge from "./SyncBadge";
 
 const links: { href: string; label: string; roles?: Role[] }[] = [
   { href: "/fleet", label: "Filo" },
@@ -33,13 +35,19 @@ export default function NavBar() {
   const router = useRouter();
   const session = useSession();
   const unacknowledged = useUnacknowledgedCount(!!session && pathname !== "/login");
+  const cloud = useIsCloud();
 
   if (pathname === "/login") return null;
 
   return (
     <nav className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
-        <span className="font-semibold">Filo Kontrol</span>
+        <span className="font-semibold">
+          Filo Kontrol
+          {cloud && (
+            <span className="ml-2 rounded bg-sky-600 px-1.5 py-0.5 text-xs font-semibold text-white">BULUT</span>
+          )}
+        </span>
         {links
           .filter((l) => !l.roles || (session && l.roles.includes(session.role)))
           .map((l) => (
@@ -62,6 +70,7 @@ export default function NavBar() {
             </Link>
           ))}
         <div className="ml-auto flex items-center gap-3 text-sm text-slate-600">
+          {session && <SyncBadge />}
           <LiveIndicator />
           {session && (
             <span>
@@ -83,6 +92,12 @@ export default function NavBar() {
           </button>
         </div>
       </div>
+      {cloud && (
+        <div className="border-t border-sky-100 bg-sky-50 px-6 py-1.5 text-center text-xs text-sky-800">
+          Bulut görünümü (salt okunur): veriler saha örneğinden senkronla gelir; görev, kural, komut ve alarm onayı
+          sahadaki panelden yapılır.
+        </div>
+      )}
     </nav>
   );
 }

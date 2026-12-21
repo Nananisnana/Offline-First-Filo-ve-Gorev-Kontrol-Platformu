@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiPost } from "@/lib/api";
-import { canChange, useSession } from "@/lib/session";
+import { useCanChange, useIsCloud } from "@/lib/system";
 import type { CommandStatus, VehicleCommand } from "@/lib/types";
 
 // Bu uçtan yalnız güvenli eylemler ve ping gönderilir; görev komutlarını Missions modülü üretir.
@@ -54,7 +54,8 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["commands", vehicleId] }),
   });
   const ttlValid = Number.isInteger(ttl) && ttl >= 1 && ttl <= 3600;
-  const allowed = canChange(useSession()?.role); // izleyici yalnız geçmişi görür; sunucu da 403 verir
+  const allowed = useCanChange(); // izleyici yalnız geçmişi görür; sunucu da 403 verir
+  const cloud = useIsCloud();
   const actions = ACTIONS.filter((a) => capabilities.includes(a.requires));
   const hidden = ACTIONS.length - actions.length;
 
@@ -91,7 +92,8 @@ export default function CommandPanel({ vehicleId, capabilities }: { vehicleId: s
       </div>
       {send.error && <p className="mt-2 text-rose-700">{send.error.message}</p>}
       <p className="mt-1 text-xs text-slate-500">
-        {!allowed && "Komut göndermek için operatör rolü gerekir. "}
+        {cloud && "Bulut örneğinden komut gönderilmez ve komut geçmişi buluta aktarılmaz (ADR-07). "}
+        {!allowed && !cloud && "Komut göndermek için operatör rolü gerekir. "}
         {allowed && hidden > 0 && "Bu araç acil eylem (dur, yüzeye çık) desteklemiyor; o düğmeler gizlendi. "}
         Araç çevrimdışıyken gönderilen komut sunucuda bekler; süresi dolmadan bağlanırsa iletilir, dolduysa araç onu
         yürütmez (expired).

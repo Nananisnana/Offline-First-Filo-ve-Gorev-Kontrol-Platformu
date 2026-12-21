@@ -1,5 +1,6 @@
 # SAHA kurulumu. Tek komut: docker compose up -d --build
 # Bağlantı kesintisi: docker network disconnect fleet-net agent-sim-01
+# Bulut kopyası (ADR-07) ayrı dosyada: docker compose -f docker-compose.cloud.yml up -d --build
 
 name: fleet-control
 
@@ -79,6 +80,13 @@ services:
       Seed__OperatorPassword: ${SEED_OPERATOR_PASSWORD:?}
       Seed__ViewerPassword: ${SEED_VIEWER_PASSWORD:?}
       Cors__Origins: "http://localhost:3000"
+      # Saha → bulut senkron (ADR-07). SYNC_CLOUD_URL boşsa senkron kapalı; saha tek başına tam çalışır.
+      Sync__CloudUrl: ${SYNC_CLOUD_URL:-}
+      Sync__ApiKey: ${SYNC_API_KEY:-}
+      Sync__IntervalSeconds: ${SYNC_INTERVAL_S:-15}
+    # Bulut aynı makinede ayrı bir compose projesi olarak çalışır; saha ona ana makinenin 8081 kapısından ulaşır.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
     depends_on:

@@ -14,7 +14,7 @@ import {
   SEVERITY_STYLES,
 } from "@/lib/alarms";
 import { apiPost } from "@/lib/api";
-import { canChange, useSession } from "@/lib/session";
+import { useCanChange } from "@/lib/system";
 import type { Alarm } from "@/lib/types";
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR") : "—");
@@ -25,7 +25,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR")
  */
 export default function AlarmTable({ alarms, showVehicle = true }: { alarms: Alarm[]; showVehicle?: boolean }) {
   const qc = useQueryClient();
-  const allowed = canChange(useSession()?.role);
+  const allowed = useCanChange();
   const ack = useMutation({
     mutationFn: (alarmId: string) => apiPost(`/api/alarms/${alarmId}/ack`),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["alarms"] }),

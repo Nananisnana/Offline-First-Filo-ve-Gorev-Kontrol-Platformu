@@ -191,3 +191,49 @@ export type AuditEntry = {
   payload: unknown;
   correlationId: string | null;
 };
+
+/** Hub `SyncBatchApplied`: bulut sahadan bir toplu aldı (yalnız MODE=cloud). */
+export type SyncBatchAppliedMessage = {
+  stream: string;
+  instanceId: string;
+  toSeq: number;
+  accepted: number;
+  duplicates: number;
+};
+
+export type SyncStreamStatus = {
+  stream: string;
+  cursor: number;
+  pending: number;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+};
+
+export type SyncInbound = {
+  stream: string;
+  instanceId: string;
+  lastToSeq: number;
+  lastReceivedAt: string;
+  batches: number;
+  totalAccepted: number;
+  totalDuplicates: number;
+};
+
+/** `GET /api/sync/status`: sahada imleçler ve bekleyenler, bulutta gelenlerin özeti. */
+export type SyncStatus =
+  | {
+      mode: "field";
+      instanceId: string;
+      enabled: boolean;
+      cloudUrl: string | null;
+      intervalSeconds: number;
+      lastRunAt: string | null;
+      lastSuccessAt: string | null;
+      lastError: string | null;
+      consecutiveFailures: number;
+      nextAttemptAt: string | null;
+      pendingTotal: number;
+      streams: SyncStreamStatus[];
+    }
+  | { mode: "cloud"; instanceId: string; lastReceivedAt: string | null; inbound: SyncInbound[] };

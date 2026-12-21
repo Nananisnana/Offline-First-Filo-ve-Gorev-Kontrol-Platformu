@@ -65,9 +65,10 @@ jobs:
 
   # Donanım ve laptop olmadan sistemin uçtan uca çalıştığının kanıtı (plan bölüm 9):
   # bütün yığını (kayıt oynatıcı dahil) compose ile kurar, 4 aracın çevrimiçi olmasını bekler; duman testi, 8 güvenlik vakası,
-  # kopukken alarm senaryosu ve 30 sn'lik kesinti testini çalıştırır. Parolalar .env.example'dan gelir.
+  # kopukken alarm senaryosu, 30 sn'lik kesinti testini ve bulut kesintili saha → bulut senkronunu (NFR-4) çalıştırır.
+  # Parolalar .env.example'dan gelir.
   e2e:
-    name: e2e (compose + duman + güvenlik + kopukken alarm + 30 sn partition)
+    name: e2e (compose + duman + güvenlik + kopukken alarm + 30 sn partition + senkron)
     runs-on: ubuntu-24.04
     needs: [agent, control-plane, panel]
     timeout-minutes: 30
@@ -77,6 +78,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: cp .env.example .env
+      - name: Bulut kopyasını kur (MODE=cloud, ayrı veritabanı)
+        run: docker compose -f docker-compose.cloud.yml up -d --build --wait --wait-timeout 600
       - name: Yığını kur
         run: docker compose --profile replay up -d --build --wait --wait-timeout 600
       - run: pip install -r tools/requirements.txt
@@ -105,13 +108,20 @@ jobs:
         run: python tools/partition_test.py 30 --out e2e-measurements
       - name: Bütünlük (bütün araçlar, son 5 dk)
         run: for v in veh-01 veh-02 veh-03 rep-01; do python tools/check_integrity.py --vehicle $v --since 5m; done
+      - name: Saha → bulut senkronu (30 sn bulut kesintisi; yakınsama ≤ 60 sn, kayıp ve çift yok)
+        run: python tools/sync_demo.py --outage 30 --out e2e-measurements
       - name: Günlükler
         if: always()
-        run: mkdir -p e2e-measurements && docker compose --profile replay logs --no-color > e2e-measurements/compose.log 2>&1 || true
+        run: |
+          mkdir -p e2e-measurements
+          docker compose --profile replay logs --no-color > e2e-measurements/compose.log 2>&1 || true
+          docker compose -f docker-compose.cloud.yml logs --no-color > e2e-measurements/compose-cloud.log 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-measurements
           path: e2e-measurements/
       - if: always()
-        run: docker compose --profile replay down -v
+        run: |
+          docker compose --profile replay down -v
+          docker compose -f docker-compose.cloud.yml down -v
