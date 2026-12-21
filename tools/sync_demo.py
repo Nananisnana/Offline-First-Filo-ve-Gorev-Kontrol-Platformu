@@ -12,10 +12,11 @@ Senaryo:
      Küme eşitliği özetle (satır sayısı + kimliklerin MD5'i) denetlenir: eksik de fazla (çift) kayıt da
      yakalanır.
 
-Çıktı: ``docs/measurements/sync-<tarih>.json``. Çıkış kodu 0 = bütün denetimler geçti.
+Çıktı: ``docs/measurements/sync-<tarih>-<kesinti>s.json``. Çıkış kodu 0 = bütün denetimler geçti.
 
 Kullanım (depo kökünde, iki compose projesi de ayakta):
-  python tools/sync_demo.py --outage 45
+  python tools/sync_demo.py --outage 45     # hızlı gösterim
+  python tools/sync_demo.py --outage 300    # NFR-4 senaryosu (5 dk bulut kesintisi)
 """
 
 from __future__ import annotations
@@ -298,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         "passed": passed,
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    out = args.out / f"sync-{datetime.now().strftime('%Y-%m-%d')}.json"
+    out = args.out / f"sync-{datetime.now().strftime('%Y-%m-%d')}-{args.outage:.0f}s.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     for name, ok in checks.items():

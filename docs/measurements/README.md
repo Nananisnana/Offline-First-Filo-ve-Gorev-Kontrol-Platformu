@@ -47,6 +47,24 @@ CI'daki `e2e` işi aynı testi 30 sn ile her itmede çalıştırır ve dosyayı 
 | `durations_s.delivery_after_reconnect` | Ağ dönüşü → alarmın REST'te görünmesi (ajanın üstel bekleme süresi dahil, TD-12) |
 | `checks` | kopukken araçta oluştu, kopukken sunucuda yoktu, `raisedAt` araçtaki an (±1 sn), yeniden bağlanmadan önce oluştu, sonra ulaştı, ≤ 90 sn'de teslim |
 
+## Saha → bulut senkronu (Faz 6, NFR-4)
+
+`tools/sync_demo.py --outage <saniye>` → `sync-<tarih>-<süre>s.json` (yanında konsol çıktısı `.txt`).
+
+| Alan | Anlamı |
+|---|---|
+| `outage_s` | Bulut kontrol düzleminin durdurulduğu süre |
+| `field_actions` | Kesintide sahaya yapılan istekler (görev oluştur/ata/başlat, kural ekle, filo listesi) ve HTTP durumları; hepsi 2xx olmalı |
+| `field_status_during_outage` | Kesintinin sonunda sahanın `GET /api/sync/status` yanıtından: son hata, art arda hata sayısı, bekleyen kayıt |
+| `t0` | Kümelerin sayıldığı an; sahada `received_at`/`recorded_at` ≤ T0 olan satırlar |
+| `sets_field`, `sets_cloud` | Küme başına [sayı, kimliklerin sıralı MD5'i]: telemetri `(vehicle_id, seq)`, görev ve alarm olayları `event_id`, okuma modeli (T0'a kadar olayı olan görevlerin `missions.missions`'taki kimlikleri; bulutta projeksiyonun çalıştığını gösterir), kurallar (`config_version` ve `rule_id:threshold` listesinin MD5'i) |
+| `cloud_ready_s` | Bulut başlatıldı → `/health/ready` |
+| `convergence_s` | Bulut başlatıldı → beş kümenin beşi bulutta sahadakiyle aynı |
+| `cloud_inbound` | Bulutun `sync.inbound` özeti: akış başına kabul edilen ve yineleme sayıları |
+| `checks` | saha etkilenmedi, kesintide hata bildirdi, bekleyen kayıt birikti, yakınsadı, ≤ 60 sn, kümeler aynı (kayıp ve çift 0), hata temizlendi |
+
+`sync-2026-12-21-45s.json` (22,1 sn) ve `sync-2026-12-21-300s.json` (NFR-4 senaryosu, 6,8 sn). Yakınsama süresi kesintinin uzunluğuna değil, sahanın üstel beklemesinin evresine bağlıdır (en çok ~30 sn + aktarım). CI'daki `e2e` işi 30 sn'lik kesintiyle koşar.
+
 ## Ekran görüntüleri
 
-`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `faz4-*.png`: hatalı giriş, kural formu, kurallar ve araç başına uygulanan sürüm, alarmlar ve onay, araç sayfasında açık alarm, kopukken oluşan alarmlar, izleyicinin kural sayfası (düğmesiz), yönetici denetim kaydı. `partition-*-panel-*.png`: Faz 2 kesinti kanıtı. `faz5-*.png`: filoda kayıt oynatıcı, `rep-01` araç sayfası (yalnız Ping, reddedilen komut), ReplayAdapter commit'inin `git show --stat` çıktısı (NFR-2) ve iki ihlal dalının derleme / mimari test çıktısı (NFR-5; yerel çıktı, yollar repo köküne göre kısaltıldı).
+`faz3-*.png`: panel üzerinden Playwright ile yürütülen görev akışı (oluşturma, yürütme, filo, tekrar oynatma, görev listesi, araç komut paneli). `faz4-*.png`: hatalı giriş, kural formu, kurallar ve araç başına uygulanan sürüm, alarmlar ve onay, araç sayfasında açık alarm, kopukken oluşan alarmlar, izleyicinin kural sayfası (düğmesiz), yönetici denetim kaydı. `partition-*-panel-*.png`: Faz 2 kesinti kanıtı. `faz5-*.png`: filoda kayıt oynatıcı, `rep-01` araç sayfası (yalnız Ping, reddedilen komut), ReplayAdapter commit'inin `git show --stat` çıktısı (NFR-2) ve iki ihlal dalının derleme / mimari test çıktısı (NFR-5; yerel çıktı, yollar repo köküne göre kısaltıldı). `faz6-*.png`: saha rozeti senkron güncelken ve kesintide, bulut filo / araç / görev listesi / görev ve tekrar oynatma sayfaları (salt okunur), `sync_demo.py` çıktıları (45 sn ve 300 sn).

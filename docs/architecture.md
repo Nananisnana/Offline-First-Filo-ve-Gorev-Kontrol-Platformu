@@ -163,6 +163,38 @@ Değişen dosyalar yalnız `adapters/`, `sim/recordings/`, compose ve testler (N
 
 Modül sınırının iki savunma hattı (NFR-5): (1) modüller birbirine proje referansı vermez, iç tipe erişen kod derlenmez; (2) referans eklenirse NetArchTest A1 bağımlılığı IL'de bulur ve test kırmızıya döner. İki hat için birer demo dalı var (`demo/boundary-violation`, `demo/boundary-violation-archtest`).
 
+## Saha → bulut senkronu (Faz 6, ADR-07)
+
+Aynı kontrol düzlemi kodu iki modda çalışır. Saha (`MODE=field`) her şeyi yapar ve buluta bağımlı değildir; bulut (`MODE=cloud`) MQTT'siz, salt okunur bir kopyadır ve yalnız sahadan gelen toplu kayıtları kabul eder. Dağıtım: [`diagrams/dep-saha-bulut.svg`](diagrams/dep-saha-bulut.svg); bir turun ayrıntısı: [`diagrams/seq-senkron.md`](diagrams/seq-senkron.md).
+
+```mermaid
+flowchart LR
+  subgraph SAHA["Saha (MODE=field)"]
+    direction TB
+    FLT["Fleet<br/>VehiclesSyncStream"]
+    TEL["Telemetry<br/>TelemetrySyncStream"]
+    MIS["Missions<br/>MissionEventsSyncStream"]
+    ALM["Alarms<br/>AlarmEventsSyncStream<br/>RulesSyncStream"]
+    SW["Sync: SyncWorker<br/>(imleç: sync.cursors)"]
+    FLT & TEL & MIS & ALM -- "ISyncSource" --> SW
+  end
+  subgraph BULUT["Bulut (MODE=cloud, salt okunur)"]
+    direction TB
+    SC["Sync: SyncController<br/>POST /api/sync/batches"]
+    SNK["aynı sınıflar<br/>ISyncSink"]
+    RM["okuma modelleri<br/>(projeksiyon aynı işlemde)"]
+    SC --> SNK --> RM
+    SC -- "SyncBatchApplied" --> HUB["SignalR → bulut paneli"]
+  end
+  SW -- "HTTP + X-Api-Key<br/>en az bir kez" --> SC
+```
+
+- **Sync modülü akışları bilmez:** her modül kendi tablosunun kaynağını ve alıcısını (`ISyncSource` + `ISyncSink`, `Contracts/Sync`) kaydeder. `rules` akışı Faz 6'da Sync modülüne dokunmadan eklendi (OCP).
+- **İki tür akış:** imleçli (`telemetry`: `ingest_seq`, olay kayıtları: `global_seq`) ve anlık görüntü (`vehicles`: içerik parmak izi, `rules`: `config_version`).
+- **Yinelemeye dayanıklı alıcı:** `(vehicle_id, seq)` ve `event_id` tekilliği; imleç yalnız 2xx yanıtta ilerler. Yeniden gönderim her zaman güvenli.
+- **Kararlılık penceresi:** son 3 sn'de başlamış işlemlerin satırları bu tura alınmaz; işlemler farklı sırada onaylandığında imleç henüz görünmeyen satırın önüne geçmez.
+- **Salt okunur bulut:** Host'taki `CloudReadOnlyFilter` GET dışındaki istekleri 409 ile reddeder; istisnalar `[AllowOnCloud]` ile işaretli (giriş, senkron toplusu). Panel modu `/api/system/info`'dan okur ve değişiklik düğmelerini gizler.
+
 ## Mesaj sözleşmesi
 
 Şemaların tek kaynağı ajandaki pydantic modelleri (`fleet_agent/models.py`). `python -m fleet_agent.schemas.export` → [`schemas/`](schemas/) (konu başına bir JSON Schema dosyası, `$ref`'siz, kendi içinde yeterli). İki test ayrışmayı yakalar:

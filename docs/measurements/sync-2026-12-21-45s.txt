@@ -1,0 +1,18 @@
+[09:11:28] Saha field-01 → http://host.docker.internal:8081, aralık 15 sn
+[09:11:28] Bulut durduruluyor (control-plane-cloud), kesinti 45 sn
+[09:11:30]   kesintide görev yürütecek araç: veh-02
+[09:11:30]   saha: görev oluştur → 201
+[09:11:30]   saha: görevi ata → 202
+[09:11:30]   saha: görevi başlat → 202
+[09:11:30]   saha: kural ekle (alarm üretir) → 201
+[09:12:15]   saha senkron durumu: hata="'vehicles' akışı gönderilemedi: Bulut ulaşılamadı: Connection refused (host.docker.internal:8081)", art arda 6, bekleyen 461
+[09:12:15] T0 = 2026-12-21T09:12:15.017238+00:00 saha: telemetry=34255, mission_events=48, alarm_events=58, missions_read_model=8, rules=22
+[09:12:17] Bulut 2.2 sn'de hazır; yakınsama bekleniyor
+[09:12:37]   GEÇTİ  field_unaffected
+[09:12:37]   GEÇTİ  field_reported_error_during_outage
+[09:12:37]   GEÇTİ  field_backlog_during_outage
+[09:12:37]   GEÇTİ  converged
+[09:12:37]   GEÇTİ  nfr4_within_60s
+[09:12:37]   GEÇTİ  sets_identical_no_loss_no_duplicates
+[09:12:37]   GEÇTİ  field_error_cleared
+[09:12:37] Yakınsama (bulut başlatıldıktan sonra): 22.1 sn (hedef ≤ 60 sn) → docs/measurements/sync-2026-12-21.json

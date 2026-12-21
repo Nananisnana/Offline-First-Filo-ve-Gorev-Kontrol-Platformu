@@ -1,0 +1,73 @@
+@startuml dep-saha-bulut
+' Dağıtım diyagramı: saha ve bulut (plan 8.2, ADR-06, ADR-07). Kaynak: docker-compose.yml, docker-compose.cloud.yml
+' Çıktı: java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -tsvg dep-saha-bulut.puml (ve -tpng)
+skinparam shadowing false
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam node {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+}
+skinparam ArrowColor #334155
+skinparam note {
+  BackgroundColor #FEF9C3
+  BorderColor #A16207
+}
+left to right direction
+title Dağıtım — saha (internetsiz tam çalışır) ve bulut (salt okunur kopya)
+
+actor "Operatör\n(tarayıcı)" as OP
+actor "Merkez izleyici\n(tarayıcı)" as HQ
+
+node "Saha laptopu — Docker (compose projesi: fleet-control, ağ: fleet-net)" as FIELD {
+  node "Araç konteynerleri" as VEHICLES {
+    component "agent-sim-01..03\n(ADAPTER=sim)" as SIM
+    component "agent-replay-01\n(ADAPTER=replay, profil replay)" as REP
+    database "SQLite outbox\n(agentNN-data volume)" as OUTBOX
+  }
+  component "mosquitto :1883\n(ACL, araç başına kullanıcı,\nkalıcı oturum)" as MQ
+  component "control-plane :8080\nMODE=field, INSTANCE_ID=field-01\n(6 modül, SyncWorkerService)" as CP
+  database "postgres :5432\n(fleet, telemetry, missions,\nalarms, identity, sync şemaları)" as PG
+  component "panel :3000\n(Next.js, NEXT_PUBLIC_API_URL=:8080)" as PANEL
+}
+
+node "Bulut — Docker (compose projesi: fleet-cloud, ağ: fleet-cloud-net)" as CLOUD {
+  component "control-plane-cloud :8081\nMODE=cloud, INSTANCE_ID=cloud-01\n(MQTT yok, değişiklik uçları 409)" as CPC
+  database "postgres-cloud :5433\n(aynı şemalar)" as PGC
+  component "panel-cloud :3001\n(BULUT etiketi, salt okunur)" as PANELC
+}
+
+SIM --> OUTBOX : yerel yazma (önce diske)
+SIM --> MQ : MQTT 3.1.1 / TCP 1883\n(yalnız dışa bağlanır, ADR-06)
+REP --> MQ : MQTT
+CP --> MQ : MQTT abone + yayın\n(cmd, config retained)
+CP --> PG : Npgsql / EF Core
+OP --> PANEL : HTTP :3000
+OP --> CP : REST + SignalR :8080 (JWT)
+CP ..> CPC : HTTP POST /api/sync/batches\nX-Api-Key, host.docker.internal:8081\n(tek yön, 15 sn, ADR-07)
+CPC --> PGC : Npgsql
+HQ --> PANELC : HTTP :3001
+HQ --> CPC : REST (GET) + SignalR :8081
+
+note bottom of VEHICLES
+  Kesinti noktası 1 (NFR-1):
+  docker network disconnect fleet-net agent-sim-01
+  → araç örneklemeye devam eder, outbox birikir
+end note
+
+note bottom of CPC
+  Kesinti noktası 2 (NFR-4):
+  docker stop control-plane-cloud
+  → saha etkilenmez; imleç yerinde kalır,
+  bulut açılınca ≤ 60 sn'de aynı veri
+end note
+@enduml

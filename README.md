@@ -4,7 +4,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 
 **Ana iddia:** Araç ile istasyon arasındaki bağlantı kesildiğinde araç çalışmaya ve veri biriktirmeye devam eder; bağlantı gelince veri kayıpsız ve kopyasız aktarılır.
 
-> Durum: **Faz 5 (ikinci araç türü + mimari kanıtlar)** tamamlandı: kayıt oynatıcı (`ReplayAdapter`, araç `rep-01`) tek commit'te, çekirdeğe dokunmadan eklendi; modül sınırını delen kodun önce derleyicide, sonra mimari testte yakalandığı iki demo dalı var. Faz 4'ten: kurallar araçta değerlendirilir, bağlantı kesikken oluşan alarm oluştuğu anın zaman damgasıyla gelir; giriş JWT ve üç rolle, her değişiklik denetim kaydında. Faz 3'ten: görevler olay kaydından tekrar oynatılır, komutlar geçerlilik süresiyle teslim edilir. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), veri modeli [`docs/diagrams/er.md`](docs/diagrams/er.md).
+> Durum: **Faz 6 (saha → bulut senkronu)** tamamlandı: aynı kontrol düzlemi `MODE=cloud` ile salt okunur bulut örneği olarak çalışır; saha beş akışı (telemetri, görev olayları, alarm olayları, araçlar, kurallar) imleçle ve yinelemeye dayanıklı biçimde buluta iter. 300 sn bulut kesintisinden sonra bulut 6,8 sn'de sahayla birebir aynı (NFR-4, ADR-07). Faz 5'ten: kayıt oynatıcı (`rep-01`) tek commit'te, çekirdeğe dokunmadan eklendi; modül sınırını delen kodun önce derleyicide, sonra mimari testte yakalandığı iki demo dalı var. Faz 4'ten: kurallar araçta değerlendirilir, bağlantı kesikken oluşan alarm oluştuğu anın zaman damgasıyla gelir; giriş JWT ve üç rolle, her değişiklik denetim kaydında. Faz 3'ten: görevler olay kaydından tekrar oynatılır, komutlar geçerlilik süresiyle teslim edilir. Faz 2'den: araç ağı kesilince veriyi SQLite outbox'ta biriktirir, bağlanınca kayıpsız boşaltır. Ölçümler [`docs/measurements/`](docs/measurements/) klasöründe. İlerleme ve kararlar: [`docs/defense-notes.md`](docs/defense-notes.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), veri modeli [`docs/diagrams/er.md`](docs/diagrams/er.md).
 
 ## Depo düzeni
 
@@ -15,7 +15,7 @@ YMH 311 Yazılım Tasarımı ve Mimarisi dönem projesi. Otonom araç filoları 
 | `panel/` | Next.js web paneli |
 | `sim/` | Simülasyon senaryoları ve kayıtlı telemetri |
 | `deploy/` | Mosquitto yapılandırması |
-| `tools/` | Bütünlük denetimi, partition testi, duman + güvenlik testi, kopukken alarm testi |
+| `tools/` | Bütünlük denetimi, partition testi, duman + güvenlik testi, kopukken alarm testi, senkron gösterimi |
 | `docs/` | Mimari, ADR'ler, diyagramlar, ölçümler, mesaj şemaları |
 
 ## Çalıştırma
@@ -127,6 +127,28 @@ Modül sınırı ihlali (NFR-5) ana dala birleştirilmeyen iki dalda: `demo/boun
 
 ```bash
 git switch demo/boundary-violation-archtest && cd control-plane && dotnet test --filter "FullyQualifiedName~Architecture"
+```
+
+## Saha → bulut senkronu (Faz 6)
+
+Bulut örneği ayrı bir compose projesidir (PostgreSQL 5433, kontrol düzlemi 8081, panel 3001). Saha `.env`'deki `SYNC_CLOUD_URL` adresine `SYNC_API_KEY` ile gönderir; bulut aynı anahtarı bekler.
+
+```bash
+docker compose -f docker-compose.cloud.yml up -d --build
+```
+
+| Adres | Ne |
+|---|---|
+| http://localhost:3001 | Bulut paneli: BULUT etiketi, salt okunur bant, değişiklik düğmeleri yok; üst çubukta "Son senkron X önce" |
+| `GET :8081/api/sync/status` | Bulutun aldıkları: akış × saha örneği, toplu sayısı, kabul ve yineleme (giriş gerekir; Swagger: http://localhost:8081/swagger) |
+| `GET :8080/api/sync/status` | Sahanın durumu: akış başına imleç, bekleyen kayıt, son hata, bir sonraki deneme (giriş gerekir) |
+
+Saha panelinin üst çubuğundaki rozet senkronun durumunu gösterir ("Senkron güncel" / "Senkron hatası · N bekliyor"). Bulut kurulmadıysa rozet kırmızı kalır, saha etkilenmez; senkronu tamamen kapatmak için `.env`'de `SYNC_CLOUD_URL=` boş bırakılır.
+
+Kesinti gösterimi (NFR-4): bulutu durdurur, kesintide sahada görev ve kural oluşturur, bulutu başlatır, iki taraftaki kümeler birebir aynı olana kadar geçen süreyi ölçer.
+
+```bash
+python tools/sync_demo.py --outage 300
 ```
 
 ## Mesaj şemaları

@@ -1,0 +1,122 @@
+{
+  "kind": "sync_demo",
+  "nfr": "NFR-4",
+  "measured_at": "2026-12-21T09:12:37.286940+00:00",
+  "commit": "9e3bcf0",
+  "outage_s": 45.0,
+  "t0": "2026-12-21T09:12:15.017238+00:00",
+  "sync_interval_s": 15,
+  "cloud_ready_s": 2.15,
+  "convergence_s": 22.06,
+  "target_s": 60.0,
+  "field_actions": [
+    {
+      "step": "görev oluştur",
+      "status": 201
+    },
+    {
+      "step": "görevi ata",
+      "status": 202
+    },
+    {
+      "step": "görevi başlat",
+      "status": 202
+    },
+    {
+      "step": "kural ekle (alarm üretir)",
+      "status": 201
+    },
+    {
+      "step": "filo listesi",
+      "status": 200
+    }
+  ],
+  "field_vehicles_online": 4,
+  "field_status_during_outage": {
+    "lastError": "'vehicles' akışı gönderilemedi: Bulut ulaşılamadı: Connection refused (host.docker.internal:8081)",
+    "consecutiveFailures": 6,
+    "pendingTotal": 461,
+    "nextAttemptAt": "2026-12-21T09:12:36.5560562+00:00"
+  },
+  "sets_field": {
+    "telemetry": [
+      34255,
+      "2574f3dc575aa38820cfedb8e1cbc879"
+    ],
+    "mission_events": [
+      48,
+      "37857a849bafebcaf20d203cb29af03f"
+    ],
+    "alarm_events": [
+      58,
+      "d92f07f4d7fc273ef623a2fcc63ddb7f"
+    ],
+    "missions_read_model": [
+      8,
+      "9c0838eabb005afe3859230a3a7b8017"
+    ],
+    "rules": [
+      22,
+      "0bd5dda95cb64a48fa1b2296d949c068"
+    ]
+  },
+  "sets_cloud": {
+    "telemetry": [
+      34255,
+      "2574f3dc575aa38820cfedb8e1cbc879"
+    ],
+    "mission_events": [
+      48,
+      "37857a849bafebcaf20d203cb29af03f"
+    ],
+    "alarm_events": [
+      58,
+      "d92f07f4d7fc273ef623a2fcc63ddb7f"
+    ],
+    "missions_read_model": [
+      8,
+      "9c0838eabb005afe3859230a3a7b8017"
+    ],
+    "rules": [
+      22,
+      "0bd5dda95cb64a48fa1b2296d949c068"
+    ]
+  },
+  "cloud_inbound": [
+    {
+      "stream": "alarm-events",
+      "accepted": 58,
+      "duplicates": 0
+    },
+    {
+      "stream": "mission-events",
+      "accepted": 48,
+      "duplicates": 0
+    },
+    {
+      "stream": "rules",
+      "accepted": 6,
+      "duplicates": 0
+    },
+    {
+      "stream": "telemetry",
+      "accepted": 34405,
+      "duplicates": 0
+    },
+    {
+      "stream": "vehicles",
+      "accepted": 144,
+      "duplicates": 0
+    }
+  ],
+  "checks": {
+    "field_unaffected": true,
+    "field_reported_error_during_outage": true,
+    "field_backlog_during_outage": true,
+    "converged": true,
+    "nfr4_within_60s": true,
+    "sets_identical_no_loss_no_duplicates": true,
+    "field_error_cleared": true
+  },
+  "passed": true
+}

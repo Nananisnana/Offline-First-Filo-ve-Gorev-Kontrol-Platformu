@@ -333,3 +333,57 @@ Her fazın sonunda güncellenir. Nisa her fazın sonunda o fazın kodunu okur ve
 - *Sözleşme testleri yeni adaptörü nasıl buluyor?* `AdapterRegistry.names()` üzerinden parametrik; registry'ye eklenen her ad için `TelemetrySource` takımı kendiliğinden koşar, diğer takımlar `isinstance` ile süzülür.
 - *Birisi A1 testini silerse?* Test kodu da kod incelemesinden geçer; ayrıca ilk savunma hattı (proje referansı yok) testten bağımsız. İkisini birden kaldırmak iki dosyada bilinçli değişiklik ister.
 - *Kayıt oynatıcıya kural gidiyor mu?* Evet; kurallar telemetri üzerinde çalışır ve `rep-01` telemetri üretir. Ölçümde `batarya-uyari` kuralı `rep-01`'de de tetiklendi. Güvenli eylemli kural tetiklenirse eylem uygulanmaz (`SafeActionExecutor` yok), alarm yine üretilir.
+
+## Faz 6 — Saha → bulut senkronu (21 Aralık 2026)
+
+**Ne yaptık**
+
+- **Sync modülü** (`FleetControl.Modules.Sync`): saha örneğinde `SyncWorker` her akış için imleçten sonrasını okur, `POST /api/sync/batches` ile buluta gönderir, **yalnız 2xx yanıtta** imleci ilerletir. İmleçler, son hata ve son başarı `sync.cursors`'ta; bulut tarafında (akış × saha örneği) özet `sync.inbound`'da. Başarıdan sonra 15 sn, hatadan sonra 1-2-4-8-16-30 sn bekler; `POST /api/sync/run` beklemeyi erken bitirir.
+- **Beş akış, her biri sahibi olan modülde** (Sync modülü yalnız `Contracts`'taki `ISyncSource`/`ISyncSink` sözleşmesini bilir): `telemetry` (`ingest_seq`), `mission-events` ve `alarm-events` (`global_seq`), `vehicles` (içeriğin SHA-256 parmak izi), `rules` (`config_version`). `rules` planda yoktu; Sync modülüne dokunmadan eklendi.
+- **Kararlılık penceresi:** son 3 sn içinde başlamış işlemlerin satırları ve onlardan sonrakiler bu tura alınmaz. TD-15'in (`global_seq` onay sırasıyla aynı değil) çözümü. Olay deposuna `ReadSettledAsync` ve `CountAfterAsync` eklendi.
+- **Aynı kod iki modda:** `MODE=cloud` örneğinde MQTT kapalı; Host'taki `CloudReadOnlyFilter` GET dışındaki her `/api` isteğini 409 ile reddeder, istisna yalnız giriş ve senkron toplusu (`[AllowOnCloud]`). Toplu ucu API anahtarı ister; yanlış anahtar 401 + denetim kaydı.
+- **Bulut kurulumu:** `docker-compose.cloud.yml` (ayrı compose projesi `fleet-cloud`: PostgreSQL 5433, kontrol düzlemi 8081, panel 3001). Saha `host.docker.internal:8081`'e gönderir; ayarlar `.env`'de (`SYNC_CLOUD_URL`, `SYNC_API_KEY`).
+- **Panel:** üst çubukta senkron rozeti (saha: "Senkron güncel · X önce" / "Senkron hatası · N bekliyor"; bulut: "Son senkron X önce"), bulutta BULUT etiketi ve "salt okunur" bandı; değişiklik düğmeleri `useCanChange()` (rol ∧ saha) ile gizlenir. Toplu uygulanınca `SyncBatchApplied` olayı SignalR ile panele gider, ilgili sorgular tazelenir.
+- `tools/sync_demo.py`: bulutu durdurur, kesintide sahada görev ve kural oluşturur, bulutu başlatır, iki taraftaki kümelerin sayısını ve kimliklerinin MD5'ini karşılaştırarak yakınsama süresini ölçer. CI `e2e` işi bunu 30 sn kesintiyle koşar.
+- ADR-07, [dağıtım diyagramı](diagrams/dep-saha-bulut.svg) (`dep-saha-bulut.puml`), [senkron sıra diyagramı](diagrams/seq-senkron.md), `architecture.md`'de "Saha → bulut senkronu" bölümü.
+- Testler: .NET 234 (Faz 5'te 215; `SyncWorkerTests` birim testleri, bekleme süresi teorisi, iki veritabanı ve iki kontrol düzlemi örneğiyle 6 entegrasyon testi, `LiveEventForwarder`'da `SyncBatchApplied`). Ajan 130 (değişmedi; ajan senkronu bilmez).
+
+**Bitti ölçütü**
+
+- *300 sn kesintiden sonra bulut ≤ 60 sn'de sahayla aynı; kayıp 0, çift 0 (NFR-4):* [`sync-2026-12-21-300s.json`](measurements/sync-2026-12-21-300s.json), [çıktı](measurements/faz6-sync-demo-300s.png). Bulut 2,1 sn'de ayağa kalktı, **6,8 sn'de** beş kümenin beşi birebir aynıydı (telemetri 37.385 satır, görev olayı 54, alarm olayı 66, okuma modeli 9 görev, kurallar v24). 45 sn'lik koşu: [`sync-2026-12-21-45s.json`](measurements/sync-2026-12-21-45s.json), 22,1 sn. Bulutun `sync.inbound` özetinde bütün akışlarda `duplicates = 0`.
+- *Kesintide saha etkilenmez:* kesinti sırasında görev oluştur/ata/başlat ve kural ekle istekleri 2xx döndü; saha durumunda hata (`Connection refused`, art arda 14) ve 2.497 bekleyen kayıt görüldü, bulut dönünce hata temizlendi. Panel kanıtı: [saha, senkron güncel](measurements/faz6-saha-guncel.png), [saha, kesintide](measurements/faz6-saha-kesinti.png).
+- *Bulut salt okunur ve tam:* [filo](measurements/faz6-bulut-filo.png), [araç sayfası](measurements/faz6-bulut-arac.png) (komut düğmesi yok), [görev listesi](measurements/faz6-bulut-gorevler.png) ("Yeni görev" yok), [görev ve tekrar oynatma](measurements/faz6-bulut-gorev.png) (sahada yürütülen görev bulutta Tamamlandı, olay geçmişiyle). Entegrasyon testi: bulutta değişiklik uçları 409, giriş açık.
+
+**Neden böyle**
+
+- *Neden veritabanı replikasyonu değil de uygulama düzeyinde akışlar?* PostgreSQL mantıksal replikasyonu saha veritabanını dışarı açmayı ve iki tarafta aynı şemayı ister; modül sınırlarını atlar ve bulutta projeksiyon çalışmaz. Uygulama düzeyinde her modül kendi verisini kendi sözleşmesiyle verir; bulutta görev olayları aynı `AppendRawAsync` + projeksiyon yolundan geçer, okuma modeli bulutta yeniden kurulur. Karar ve kod aynı yerde, savunmada gösterilebilir.
+- *Neden imleç yalnız 2xx'te ilerliyor, yanıt kaybolursa?* Bulut yazıp yanıt kaybolursa saha aynı aralığı yeniden gönderir. Alıcı yinelemeye dayanıklı (`ON CONFLICT DO NOTHING`, `event_id` tekilliği, sürüm karşılaştırması): ikinci gönderim `accepted = 0, duplicates = N` döner. En az bir kez gönderim + yinelemeye dayanıklı alıcı = etkin olarak bir kez. Entegrasyon testi imleci geri alıp yeniden gönderiyor ve bulutta çift oluşmadığını gösteriyor.
+- *Kararlılık penceresi neden gerekli?* Kimlik sütunu numarayı işlem içinde verir, işlemler başka sırada onaylanabilir. Okuyucu 51'i görüp henüz onaylanmamış 50'yi görmezse imleç 51'e geçer ve 50 bir daha okunmaz. Pencere, son 3 sn içinde başlamış işlemlerin satırlarını ve sonrasını bir sonraki tura bırakır. Bedel: bulut en az 3 sn geride.
+- *Bir akış başarısız olunca neden tur duruyor?* Hatanın en olası nedeni bulutun ulaşılamaması; diğer akışları denemek aynı hatayı birkaç kez daha üretir. İmleçler akış başına olduğu için durmak veri kaybettirmez, yalnız geciktirir.
+- *Salt okunurluk neden modüllerde değil Host'ta?* Kural tek yerde: altı modülün controller'ı moddan habersiz. Yeni bir yazma ucu eklenirse varsayılan olarak bulutta kapalıdır; açmak için `[AllowOnCloud]` yazmak gerekir (güvenli varsayılan).
+- *Sync modülü diğer modülleri nasıl tanıyor?* Tanımıyor. Her modül `ISyncSource`/`ISyncSink`'i DI'a kaydeder, Sync modülü `IEnumerable<ISyncSource>` alır (DIP, OCP). A1 mimari testi Sync modülü için de geçiyor.
+
+**Gözlemler (rapora girecek)**
+
+- *Yakınsama süresi kesintinin uzunluğuna değil, üstel beklemenin evresine bağlı:* 45 sn'lik kesintide 22,1 sn, 300 sn'lik kesintide 6,8 sn. 300 sn'de saha 30 sn'lik döngüdeydi ve bir sonraki deneme bulut açıldıktan hemen sonraya denk geldi. Üst sınır yaklaşık 30 sn + aktarım. 2.497 birikmiş kayıt birkaç topluda birkaç saniyede aktarıldı.
+- *İlk rozet tasarımı hep "N bekliyor" gösterdi:* canlı sistemde her an kararlılık penceresinde ya da bir sonraki turu bekleyen satır var. Rozet artık bekleyen sayıya değil son başarının tazeliğine bakıyor (sarı: son başarı 3 tur aralığından eski).
+- *`sync_demo.py`'nin ilk sürümü görevi araç kabul etmeden başlatmaya çalıştı (409) ve aracı "meşgul" bıraktı.* Betik artık boşta bir araç seçiyor ve görevin `accepted` olmasını bekliyor; ölçüm sonunda kendi kuralını siliyor.
+- *Bulut araç sayfasında "operatör rolü gerekir" yazıyordu;* bulutta rol ne olursa olsun komut verilemez, yazı yanıltıcıydı. Komut paneli bulutta "Bulut örneğinden komut gönderilmez ve komut geçmişi buluta aktarılmaz (ADR-07)" notunu gösteriyor.
+- *Mermaid sıra diyagramında not içindeki `;` ayırıcı sayıldı* ve diyagram derlenmedi; " — " ile değiştirildi. Bütün Mermaid blokları `mermaid` ayrıştırıcısıyla denetleniyor.
+
+**Bilinen sınırlamalar (bu fazda eklenen)**
+
+| ID | Sınırlama | Neden kabul edildi | Ne olursa giderilir |
+|---|---|---|---|
+| TD-26 | Komutlar, denetim kaydı, düşürülen aralıklar (`dropped_ranges`) ve kullanıcılar buluta aktarılmaz; bulut panelinde komut geçmişi boş | Bulutta komut verilmez; kullanıcılar her örnekte ayrı; denetim kaydı yerel güvenlik izi | Komut geçmişi ve denetim kaydı için iki imleçli akış daha (Sync modülü değişmez) |
+| TD-27 | `rules` akışı "son yazan kazanır"; birden çok saha örneği aynı buluta kural gönderirse kurallar birbirini ezer | Tek saha istasyonu (plan 1.6) | Kuralları saha örneği başına ayrı tutmak ya da kural yönetimini buluta taşıyıp yönü çevirmek |
+| TD-28 | Bulutta aracın "çevrimiçi" bilgisi son senkron anındaki haldir; saha bağlantısı koparsa bulut aracı çevrimiçi göstermeye devam eder | Rozet son senkronun ne zaman olduğunu gösteriyor | Bulut panelinde araç durumunu "son senkronda" diye etiketlemek ya da `sync.inbound`'daki son alım zamanıyla soldurmak |
+
+**Sorulabilecekler**
+
+- *YAGNI'ye rağmen senkron modülü neden var? (soru 9)* Ana senaryo (havuz başında internetsiz çalışma) için şart değil; plan bunu açıkça yazıyor ve kesme merdiveninde ilk sırada. Alındı çünkü dersin mimari kataloğundaki "dağıtık veritabanı" ve "bulut tabanlı" satırlarını kodla göstermenin en küçük yolu bu. YAGNI'yi kapsamı daraltarak uyguladım: tek yön, çakışma çözümü yok, bulutta düzenleme yok (TD-06), tek protokol (HTTP + API anahtarı). Bedeli tek bir modül ve beş küçük akış sınıfı; saha kodu buna bağımlı değil (Sync kapatılınca saha aynen çalışır).
+- *Bulut 10 dakika kapalı kalırsa ne olur?* Saha etkilenmez; imleçler yerinde kalır, bekleyen sayı artar, rozet kırmızı olur. Bulut dönünce en geç 30 sn içinde deneme yapılır, birikmiş veri akış başına tur başına en çok 50 toplu (50.000 kayıt) halinde boşaltılır.
+- *Aynı topluyu iki kez gönderirsem?* İkincisi `accepted = 0`; test var. Yineleme koruması satır düzeyinde (birincil anahtar, `event_id`), işlem düzeyinde değil; bu yüzden toplu yarıda kesilse bile yeniden göndermek güvenli.
+- *Bulutta biri veriyi değiştirebilir mi?* Hayır: GET dışı her uç 409. Veritabanına doğrudan yazılırsa sahayla ayrışır ve bir sonraki senkron onu düzeltmez (tek yön); bu yüzden bulut veritabanı dışarı açılmaz.
+- *İki saha istasyonu olsa?* Telemetri, görev ve alarm akışları çakışmaz (araç kimlikleri sahaya özgü, olay kimlikleri GUID); `sync.inbound` örnek başına tutulur. Kurallar çakışır (TD-27).
+- *Saatler farklıysa kararlılık penceresi bozulur mu?* Hayır: pencere sahanın kendi veritabanı saatiyle (`now()` ve `recorded_at` aynı sunucudan) hesaplanır; bulutun saati işe karışmaz.
