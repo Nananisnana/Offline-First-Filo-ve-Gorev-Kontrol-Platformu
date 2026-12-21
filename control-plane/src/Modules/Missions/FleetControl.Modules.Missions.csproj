@@ -2,4 +2,7 @@
   <PropertyGroup>
     <RootNamespace>FleetControl.Modules.Missions</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Fleet\FleetControl.Modules.Fleet.csproj" />
+  </ItemGroup>
 </Project>

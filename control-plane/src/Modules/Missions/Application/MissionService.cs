@@ -29,7 +29,7 @@ public interface IMissionService
 internal sealed class MissionService(
     IMissionRepository missions,
     ICommandDispatcher commands,
-    IVehicleDirectory vehicles,
+    FleetControl.Modules.Fleet.Application.IFleetQueries vehicles, // DEMO: Contracts yerine Fleet'in kendi servisi
     IAuditWriter audit,
     ICurrentUser user,
     ICorrelationContext correlation,
@@ -56,7 +56,7 @@ internal sealed class MissionService(
         var mission = await LoadAsync(missionId, ct);
         mission.State.EnsureCanAssign();
 
-        var vehicle = await vehicles.FindAsync(vehicleId, ct)
+        var vehicle = await vehicles.GetAsync(vehicleId, ct)
                       ?? throw new MissionValidationException($"Araç bulunamadı: {vehicleId}");
         if (!vehicle.Capabilities.Contains(VehicleCapabilities.Mission, StringComparer.Ordinal))
             throw new VehicleNotEligibleException(vehicleId);
