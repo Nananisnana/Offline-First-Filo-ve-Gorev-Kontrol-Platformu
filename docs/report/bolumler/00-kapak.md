@@ -1,7 +1,7 @@
 ---
 title: "Offline-First Filo ve Görev Kontrol Platformu"
 subtitle: "YMH 311 Yazılım Tasarımı ve Mimarisi — Dönem Projesi Raporu"
-author: "Nisa"
+author: "Nisa APAYDIN"
 date: "Aralık 2026"
 lang: tr-TR
 toc-title: "İçindekiler"
@@ -23,6 +23,6 @@ Mimari tek bir adla açıklanmaz. Her düzeyde ayrı bir soru vardır ve her sor
 
 Sekiz tasarım deseni (Strategy, Adapter, Factory, Observer, State, Command, Repository, Facade) somut bir proje problemine karşılık gelir; her biri kod konumu ve sınıf diyagramı parçasıyla verilmiştir. Tasarım ilkeleri otomatik testlerle korunur: modül sınırları için NetArchTest (A1-A5) ve import-linter (P1-P3), UML sınıf diyagramları için `check_diagrams.py`. Bilinçli bir sınır ihlalinin önce derleyicide, sonra mimari testte yakalandığı iki dal kanıt olarak repoda durur.
 
-Kod, belgeler ve ölçüm dosyaları repodadır: <https://github.com/Nananisnana/yaz-l-m-tasar-m-mimari>. Bütün ölçümler `docs/measurements/` altında JSON dosyası olarak saklıdır. Raporda geçen her sayı bu dosyalardan alınmıştır.
+Kod, belgeler ve ölçüm dosyaları repodadır: <https://github.com/Nananisnana/Offline-First-Filo-ve-Gorev-Kontrol-Platformu>. Bütün ölçümler `docs/measurements/` altında JSON dosyası olarak saklıdır. Raporda geçen her sayı bu dosyalardan alınmıştır.
 
 **Rapor düzeni.** Bölümler rubrik sırasını izler; her bölümün başında karşıladığı kriter yazılıdır. Ekler ADR'lerin tam metnini, REST ve MQTT sözleşmelerini ve demo adımlarını içerir.
